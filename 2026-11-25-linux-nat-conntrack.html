@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="ru">
+<title>NAT и conntrack</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+.consolidate { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin-top: 1rem; }
+.consolidate a.btn { display: inline-block; text-decoration: none; margin: .4rem .4rem 0 0; }
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+.scheme .chain { opacity: .3; transition: opacity .15s; }
+.scheme.snat .c-post, .scheme.snat .c-ct, .scheme.snat .c-fwd { opacity: 1; }
+.scheme.dnat .c-pre, .scheme.dnat .c-ct, .scheme.dnat .c-fwd { opacity: 1; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Сеть в Linux · урок 4 из 5</div>
+  <h1>NAT и conntrack</h1>
+  <div class="meta">Как песочница с приватным адресом выходит наружу, в какой точке меняется адрес и как ядро узнаёт ответ · ~14 минут</div>
+  <div class="scope">
+    <p><b>Сценарий серии.</b> Тот же хост: песочницы A (<code>10.0.0.2</code>) и B (<code>10.0.0.3</code>) в своих network namespace, veth к <code>br0</code> (<code>10.0.0.1</code>), выход хоста — <code>eth0</code> (<code>203.0.113.10</code>). В уроках 2–3 пакет из A дошёл до <code>eth0</code> и прошёл <code>FORWARD</code>. Теперь вопрос: что мешает получить ответ с <code>8.8.8.8</code> и как ядро подменяет адреса туда и обратно.</p>
+    <p><b>Границы примера.</b> IPv4, классический NAT в netfilter (iptables/nftables). Разбираем направление подмены (SNAT/DNAT), точки (POSTROUTING/PREROUTING) и таблицу соединений <code>conntrack</code> — без синтаксиса <code>nft</code> и без NAT-обходов (STUN/TURN). Весь путь целиком и разбор поломок С-15/С-20/С-21 — урок 5.</p>
+    <p><b>Перед уроком:</b> <a href="2026-11-04-linux-route.html">урок 2 «Таблица маршрутов»</a> (маршрут не меняет IP в пакете) и <a href="2026-11-12-linux-netfilter.html">урок 3 «netfilter»</a> (точки <code>PREROUTING</code>, <code>FORWARD</code>, <code>POSTROUTING</code>).</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-nat">1. SNAT и DNAT</a><a href="#s-ct">2. conntrack и ответ</a><a href="#s-signs">3. Где ломается</a><a href="#s-cards">4. Карточки</a><a href="#s-quiz">5. Квиз</a><a href="#s-session">6. Самопроверка</a><a href="#s-fix">7. Закрепить</a>
+  </nav>
+</header>
+
+<section id="s-nat">
+<h2>1. SNAT и DNAT: какой адрес меняется и где</h2>
+<p><b>Почему без NAT ответа не будет.</b> Песочница A отправляет пакет на <code>8.8.8.8</code> с адресом отправителя <code>10.0.0.2</code>. Если хост просто выпустит этот пакет через <code>eth0</code>, запрос уйдёт, но снаружи адрес <code>10.0.0.2</code> — приватный: интернет не знает, куда слать ответ. Хосту нужно переписать адрес отправителя на свой внешний <code>203.0.113.10</code>.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Приём</th><th>Что меняет в пакете</th><th>В какой точке пути</th><th>Почему именно там</th></tr></thead>
+<tbody>
+<tr><td><b>SNAT</b> (Source NAT)</td><td>Адрес <b>отправителя</b> (<code>src</code>): <code>10.0.0.2 → 203.0.113.10</code></td><td><code>POSTROUTING</code> (после маршрута и <code>FORWARD</code>)</td><td>К этому моменту уже выбран исходящий интерфейс (известно, какой внешний IP подставлять), а правила <code>FORWARD</code> успели увидеть реальный адрес песочницы.</td></tr>
+<tr><td><b>MASQUERADE</b></td><td>То же, что SNAT, но IP берётся сам с исходящего интерфейса</td><td><code>POSTROUTING</code></td><td>Удобно, когда адрес на <code>eth0</code> динамический или не хочется зашивать его в правило.</td></tr>
+<tr><td><b>DNAT</b> (Destination NAT)</td><td>Адрес <b>получателя</b> (<code>dst</code>): например, <code>203.0.113.10:8080 → 10.0.0.2:80</code> или <code>ClusterIP → Pod IP</code></td><td><code>PREROUTING</code> (до выбора маршрута)</td><td>Таблица маршрутов должна выбирать дорогу уже по <b>новому</b> адресу получателя, а не по старому.</td></tr>
+</tbody></table></div>
+
+<div class="pairs">
+  <div class="pair"><div class="label">SNAT ≠ DNAT</div><p><b>S</b>ource = меняем отправителя (исход песочницы в интернет). <b>D</b>estination = меняем получателя (вход снаружи в песочницу или обращение к Service в k8s). Склейка из разбора 10.11: для выхода в интернет нужен SNAT/MASQUERADE, а не DNAT.</p></div>
+  <div class="pair"><div class="label">DNAT ≠ маршрут</div><p>DNAT переписывает IP получателя в пакете (в <code>PREROUTING</code>), а таблица маршрутов <b>после него</b> решает, в какой интерфейс отправить пакет с этим новым адресом. Сама таблица маршрутов адреса не меняет.</p></div>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему DNAT делается в PREROUTING (до маршрута), а SNAT — в POSTROUTING (после маршрута)?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>DNAT меняет адрес получателя, поэтому должен сработать до выбора маршрута — иначе таблица маршрутов выберет дорогу по старому адресу. SNAT меняет адрес отправителя уже на выходе, когда исходящий интерфейс выбран (известно, чей IP подставлять), а цепочка FORWARD успела проверить пакет по исходному адресу песочницы.</div>
+</div>
+</section>
+
+<section id="s-ct">
+<h2>2. conntrack: как ответ возвращается обратно</h2>
+<p><b>Проблема обратного пути.</b> Хост переписал <code>src</code> на <code>203.0.113.10</code> и отправил пакет на <code>8.8.8.8</code>. Через 20 мс приходит ответ на <code>203.0.113.10</code>. Как хост понимает, что этот ответ — не самому хосту и не песочнице B (<code>10.0.0.3</code>), а именно песочнице A (<code>10.0.0.2</code>)?</p>
+<p>За это отвечает <b>conntrack</b> (connection tracking) — таблица активных соединений в ядре. Когда первый пакет проходит NAT, ядро записывает туда пару «кто с кем говорит и какая была подмена» (с учётом портов). Когда приходит ответ, ядро находит запись в <code>conntrack</code> и <b>само делает обратную подмену</b> — отдельного правила NAT на обратный трафик писать не нужно.</p>
+
+<pre class="tree">1. A → 8.8.8.8 (исходящий, POSTROUTING):
+   было:  src 10.0.0.2:51234  →  dst 8.8.8.8:443
+   SNAT:  src 203.0.113.10:51234 → dst 8.8.8.8:443
+   conntrack запомнил: «ответ от 8.8.8.8:443 на 203.0.113.10:51234 → вернуть в 10.0.0.2:51234»
+
+2. 8.8.8.8 → хост (ответ, PREROUTING):
+   пришло:     src 8.8.8.8:443 → dst 203.0.113.10:51234
+   conntrack:  нашёл запись → сам переписал dst на 10.0.0.2:51234
+   маршрут:    10.0.0.2 в подсети br0 → FORWARD → veth A</pre>
+
+<div class="tabs" role="tablist" aria-label="Сценарий NAT">
+  <button role="tab" aria-selected="true" data-panel="walk-snat" data-scheme="snat">A → интернет (SNAT + ответ)</button>
+  <button role="tab" aria-selected="false" data-panel="walk-dnat" data-scheme="dnat">вход → A (DNAT + ответ)</button>
+</div>
+
+<div class="scheme snat" id="scheme">
+<svg viewBox="0 0 900 280" role="img" aria-label="Путь пакета с NAT и conntrack: PREROUTING (DNAT и обратный SNAT), выбор маршрута, FORWARD (проверка NEW/ESTABLISHED), POSTROUTING (SNAT и обратный DNAT), рядом таблица conntrack в ядре">
+  <rect class="node" x="10" y="10" width="880" height="260" rx="10"/>
+  <text x="26" y="34" class="lbl">ядро хоста · точки NAT и таблица conntrack</text>
+
+  <g class="chain c-pre">
+    <rect class="box" x="30" y="70" width="165" height="62" rx="8"/>
+    <text x="44" y="96">PREROUTING</text><text x="44" y="116" class="lbl">DNAT · обратный SNAT</text>
+  </g>
+
+  <rect class="route" x="225" y="70" width="130" height="62" rx="8"/>
+  <text x="242" y="96">маршрут</text><text x="242" y="116" class="lbl">куда дальше?</text>
+
+  <g class="chain c-fwd">
+    <rect class="box" x="385" y="70" width="175" height="62" rx="8"/>
+    <text x="400" y="96">FORWARD</text><text x="400" y="116" class="lbl">фильтр NEW/ESTAB</text>
+  </g>
+
+  <g class="chain c-post">
+    <rect class="box" x="590" y="70" width="275" height="62" rx="8"/>
+    <text x="605" y="96">POSTROUTING</text><text x="605" y="116" class="lbl">SNAT / MASQUERADE · обр. DNAT</text>
+  </g>
+
+  <g class="chain c-ct">
+    <rect class="pod" x="280" y="176" width="340" height="66" rx="8"/>
+    <text x="300" y="204">conntrack (таблица соединений)</text>
+    <text x="300" y="224" class="lbl">помнит подмены · помечает NEW / ESTABLISHED</text>
+  </g>
+
+  <line class="wire" x1="195" y1="101" x2="225" y2="101"/>
+  <line class="wire" x1="355" y1="101" x2="385" y2="101"/>
+  <line class="wire" x1="560" y1="101" x2="590" y2="101"/>
+  <line class="wire" x1="112" y1="132" x2="360" y2="176"/>
+  <line class="wire" x1="472" y1="132" x2="450" y2="176"/>
+  <line class="wire" x1="727" y1="132" x2="540" y2="176"/>
+</svg>
+</div>
+
+<ol class="walk" id="walk-snat">
+  <li><span>Пакет из A на <code>8.8.8.8</code> (<code>NEW</code>) проходит <code>PREROUTING</code> → маршрут выбирает <code>eth0</code> → <code>FORWARD</code> разрешает выход по allowlist.<span class="who">кто решает: ядро хоста</span></span></li>
+  <li class="hl"><span>В <code>POSTROUTING</code> правило <code>SNAT / MASQUERADE</code> меняет <code>src</code> на <code>203.0.113.10</code>, а <code>conntrack</code> сохраняет запись о соединении.<span class="who">netfilter + conntrack</span></span></li>
+  <li><span>Приходит ответ на <code>203.0.113.10</code>. В <code>PREROUTING</code> <code>conntrack</code> узнаёт его как <code>ESTABLISHED</code> и автоматически меняет <code>dst</code> обратно на <code>10.0.0.2</code>.<span class="who">conntrack, без ручного правила</span></span></li>
+  <li><span>Маршрут видит <code>10.0.0.2</code> → ведёт в <code>br0</code> → в <code>FORWARD</code> пакет пускает правило <code>ct state established,related accept</code> → A получает ответ.<span class="who">таблица маршрутов + правило в FORWARD</span></span></li>
+</ol>
+<ol class="walk" id="walk-dnat" hidden>
+  <li class="hl"><span>Внешний клиент шлёт пакет на <code>203.0.113.10:8080</code>. В <code>PREROUTING</code> (до маршрута!) правило <code>DNAT</code> меняет <code>dst</code> на <code>10.0.0.2:80</code>, а <code>conntrack</code> запоминает подмену.<span class="who">netfilter + conntrack</span></span></li>
+  <li><span>Таблица маршрутов видит уже <code>10.0.0.2</code> → отправляет в <code>br0</code> → пакет проходит <code>FORWARD</code> → попадает в A.<span class="who">таблица маршрутов + FORWARD</span></span></li>
+  <li><span>Ответ из A идёт с <code>src 10.0.0.2:80</code>. В <code>POSTROUTING</code> <code>conntrack</code> сам подменяет <code>src</code> обратно на <code>203.0.113.10:8080</code>, чтобы клиент узнал ответ.<span class="who">conntrack</span></span></li>
+</ol>
+
+<h3>NEW и ESTABLISHED</h3>
+<p>Кроме обратного NAT, <code>conntrack</code> вешает на каждый пакет метку состояния соединения:</p>
+<div class="pairs">
+  <div class="pair"><div class="label">NEW</div><p>Пакет начинает новое соединение, записи в <code>conntrack</code> ещё нет. По нему работают основные правила allowlist (кому куда можно стучаться).</p></div>
+  <div class="pair"><div class="label">ESTABLISHED</div><p>Пакет принадлежит уже известному соединению, по которому видели трафик в обе стороны (например, ответ сервера на запрос песочницы).</p></div>
+</div>
+
+<div class="key">
+  <p><b>ESTABLISHED ≠ «разрешено».</b> <code>conntrack</code> только приклеивает пакету ярлык состояния. Пропустить его или отбросить решает правило фильтрации в цепочке (например, <code>ct state established,related accept</code> в <code>FORWARD</code>). Если в цепочке стоит <code>default DROP</code>, а правила на <code>ESTABLISHED</code> нет — ответы молча отрежутся, хотя <code>conntrack</code> их прекрасно узнал.</p>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">В FORWARD стоит политика default DROP и правило «разрешить A слать пакеты на 8.8.8.8», но нет правила для ESTABLISHED. Что случится с ping из A на 8.8.8.8?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Запрос уйдёт на 8.8.8.8, ответ вернётся на хост, conntrack даже перепишет его обратно на адрес A и пометит как ESTABLISHED — но в цепочке FORWARD нет правила, разрешающего ESTABLISHED, поэтому политика default DROP молча отбросит ответ. A ответа не увидит.</div>
+</div>
+</section>
+
+<section id="s-signs">
+<h2>3. Где это ломается в работе</h2>
+<p>Ошибок в логах при этом нет — просто либо не приходят ответы, либо сервис за NAT видит не того отправителя.</p>
+<div class="tbl"><table>
+<thead><tr><th>Что видно</th><th>Что на самом деле происходит</th></tr></thead>
+<tbody>
+<tr><td><b>Запросы уходят, ответы на хост приходят, но до песочницы не доходят</b> (случай на Firecracker-платформе)</td><td>Правило <code>ct state established,related accept</code> повесили с лишним ограничением на входной интерфейс (например, только на <code>TAP</code>), а ответы с хоста входят через <code>veth</code> → <code>default DROP</code> в <code>FORWARD</code> молча режет ответы.</td></tr>
+<tr><td><b>Запросы уходят с <code>eth0</code>, но ответов нет вообще даже на <code>eth0</code></b></td><td>Нет <code>SNAT / MASQUERADE</code> в <code>POSTROUTING</code>: пакет уходит наружу с приватным <code>10.0.0.2</code>, и интернет не может доставить ответ обратно.</td></tr>
+<tr><td><b>Прокси или сервис за хостом не различает боксы A и B по IP</b> (стенд С-20, <code>ghost</code>)</td><td>Трафик прошёл через <code>MASQUERADE</code>: прокси видит один и тот же адрес хоста (пода воркера), а не адреса боксов. Поэтому опираться на IP отправителя за NAT нельзя — нужна привязка авторизации/токена, а не IP.</td></tr>
+<tr><td><b>DNAT настроен, но пакет всё равно уходит не туда</b></td><td>Правило поставили не в ту точку или мешает порядок правил; либо на обратном пути ответ пошёл в обход хоста (асимметричный маршрут), и <code>conntrack</code> не смог вернуть исходный адрес.</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему прокси ghost на стенде (С-20), стоящий за MASQUERADE, не может по IP отличить запросы бокса A от запросов бокса B?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Потому что MASQUERADE (SNAT) на выходе переписывает адрес отправителя обоих боксов на один и тот же адрес хоста (пода воркера). Прокси видит только этот подменённый адрес, исходные приватные адреса боксов до него не доходят.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>4. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>5. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>6. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Без схемы: песочница A (<code>10.0.0.2</code>) шлёт запрос на <code>8.8.8.8</code> и получает ответ. В какой точке меняется адрес по пути туда, где и кто меняет его обратно?</li>
+  <li>Случай (Firecracker-платформа): в namespace запуска стоит <code>default DROP</code> в <code>forward</code>, а правило <code>established,related accept</code> случайно ограничили только интерфейсом <code>TAP</code> (со стороны microVM), хотя ответы извне приходят через <code>veth</code>. Что произойдёт с трафиком и почему?</li>
+  <li>Связь (С-20): почему за <code>MASQUERADE</code> нельзя делать изоляцию или учёт песочниц по IP-адресу отправителя?</li>
+</ul>
+</section>
+
+<section id="s-fix">
+<h2>7. Закрепить</h2>
+<div class="consolidate">
+  <p><b>Когда:</b> завтра — карточки этого урока ещё раз (<a href="#s-cards">раздел 4</a>, «Все заново»), потом через 3–4 дня.</p>
+  <p class="aside">Следующий урок серии — последний, 5-й («Весь путь»): соберём все слои от veth до conntrack на одном маршруте и разберём С-15, С-20, С-21 целиком.</p>
+</div>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://wiki.nftables.org/wiki-nftables/index.php/Performing_Network_Address_Translation_(NAT)">Performing NAT — nftables wiki</a> — SNAT/MASQUERADE в точке <code>postrouting</code>, DNAT в точке <code>prerouting</code>; обратная трансляция выполняется автоматически по таблице <code>conntrack</code>.</li>
+  <li><a href="https://wiki.nftables.org/wiki-nftables/index.php/Matching_connection_tracking_stateful_metainformation">Connection tracking (ct) — nftables wiki</a> — состояния <code>new</code>, <code>established</code>, <code>related</code>; <code>conntrack</code> определяет состояние, решение принимает правило в цепочке.</li>
+  <li><a href="https://netfilter.org/projects/nftables/manpage.html">nft(8), netfilter.org</a> — порядок прохождения hooks в ядре Linux.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-11-25-linux-nat-conntrack', cards: [{"q": "Что такое SNAT?", "a": "SNAT — подмена адреса источника: приватный адрес среды в исходящих пакетах заменяется адресом хоста.", "deck": "linux-04-set-izolyatsii"}, {"q": "Зачем среде с приватным адресом SNAT на выходе?", "a": "Без него ответу некуда вернуться: приватный адрес снаружи не маршрутизируется.", "deck": "linux-04-set-izolyatsii"}, {"q": "Что такое MASQUERADE?", "a": "Вариант SNAT, который подставляет текущий адрес исходящего интерфейса сам, без жёсткого указания IP в правиле.", "deck": "linux-04-set-izolyatsii"}, {"q": "В какой точке пути пакета выполняется SNAT и почему?", "a": "В POSTROUTING, после выбора маршрута — к этому моменту известен исходящий интерфейс, а правила FORWARD видели исходный адрес песочницы.", "deck": "linux-04-set-izolyatsii"}, {"q": "Что такое DNAT?", "a": "DNAT — подмена адреса назначения: обращение к одному адресу перенаправляется на другой.", "deck": "linux-04-set-izolyatsii"}, {"q": "В какой точке пути пакета выполняется DNAT и почему?", "a": "В PREROUTING, до выбора маршрута — таблица маршрутов должна решать уже по новому адресу назначения.", "deck": "linux-04-set-izolyatsii"}, {"q": "Чем DNAT отличается от маршрутизации?", "a": "DNAT меняет адрес назначения пакета, а маршрут только выбирает, куда пакет отправить.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Что отмечают точки PREROUTING и POSTROUTING на пути пакета?", "a": "PREROUTING — вход в ядро до выбора маршрута, POSTROUTING — перед самым выходом после выбора маршрута.", "deck": "linux-04-set-izolyatsii"}, {"q": "Что такое conntrack?", "a": "Таблица активных соединений в ядре, по которой netfilter узнаёт ответные пакеты и переводит адреса NAT обратно.", "deck": "linux-04-set-izolyatsii"}, {"q": "Как ответ на пакет после SNAT возвращается именно в нужную песочницу?", "a": "Ядро находит соединение в conntrack и автоматически подменяет адрес назначения обратно на приватный адрес песочницы.", "deck": "linux-04-set-izolyatsii"}, {"q": "Чем состояние NEW отличается от ESTABLISHED в conntrack?", "a": "NEW — пакет начинает новое соединение, ESTABLISHED — ответный или следующий пакет уже известного соединения.", "deck": "linux-04-set-izolyatsii"}, {"q": "Означает ли состояние ESTABLISHED в conntrack, что пакет автоматически разрешён?", "a": "Нет: conntrack только определяет состояние пакета, а пропускать его или отбросить решает отдельное правило фильтрации.", "deck": "linux-04-set-izolyatsii"}, {"q": "Почему сервис за SNAT (MASQUERADE) не отличает песочницы по IP-адресу отправителя?", "a": "После подмены он видит адрес хоста (или пода воркера), а исходный приватный адрес песочницы до него не доходит.", "deck": "linux-04-set-izolyatsii"}], quiz: [
+  { q: 'Песочница A с приватным IP выходит в интернет. Какой NAT нужен и в какой точке?',
+    ok: 'SNAT (или MASQUERADE) в POSTROUTING',
+    no: ['DNAT в PREROUTING', 'SNAT в PREROUTING', 'DNAT в POSTROUTING'],
+    ex: 'Меняем адрес отправителя (Source) на выходе, после выбора маршрута — это SNAT/MASQUERADE в POSTROUTING.' },
+  { q: 'Почему DNAT выполняется до выбора маршрута (в PREROUTING)?',
+    ok: 'Чтобы таблица маршрутов выбирала дорогу уже по новому адресу получателя',
+    no: ['Потому что в POSTROUTING нельзя менять IP', 'Потому что DNAT сам строит таблицу маршрутов', 'Чтобы сработал MASQUERADE'],
+    ex: 'DNAT меняет адрес назначения; если сделать это после выбора маршрута, пакет уже пошёл бы не в тот интерфейс.' },
+  { q: 'Кто переводит адрес ответного пакета обратно в приватный адрес песочницы A?',
+    ok: 'Ядро автоматически по записи в таблице conntrack',
+    no: ['Отдельное ручное правило DNAT на обратный трафик', 'Таблица маршрутов хоста', 'Сам внешний сервер 8.8.8.8'],
+    ex: 'conntrack запоминает исходную подмену при проходе первого пакета и сам делает обратную трансляцию для ответов.' },
+  { q: 'Пакет получил в conntrack состояние ESTABLISHED. Значит ли это, что ядро его точно пропустит?',
+    ok: 'Нет: пропускает или отбрасывает правило фильтрации в цепочке',
+    no: ['Да, ESTABLISHED всегда обходит default DROP', 'Да, если включён ip_forward', 'Да, если настроен MASQUERADE'],
+    ex: 'conntrack только классифицирует состояние пакета. Если в FORWARD стоит default DROP без правила на ESTABLISHED, ответ будет отброшен.' },
+  { q: 'Чем MASQUERADE отличается от обычного SNAT?',
+    ok: 'MASQUERADE сам подставляет текущий адрес исходящего интерфейса',
+    no: ['MASQUERADE меняет адрес получателя, а не отправителя', 'MASQUERADE работает без conntrack', 'MASQUERADE ставится в цепочке FORWARD'],
+    ex: 'MASQUERADE — вариант SNAT в POSTROUTING, который берёт IP прямо с исходящего интерфейса, не требуя жёстко указывать его в правиле.' },
+  { q: 'Почему прокси за MASQUERADE не отличает бокс A от бокса B по IP отправителя?',
+    ok: 'После подмены он видит один и тот же адрес хоста (пода воркера), а не адреса боксов',
+    no: ['Потому что боксы на одном bridge', 'Потому что conntrack стирает порт отправителя', 'Потому что у боксов одинаковый приватный IP'],
+    ex: 'SNAT/MASQUERADE заменяет src обоих боксов на адрес хоста/пода — для сервиса снаружи они выглядят как один источник (С-20).' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>
