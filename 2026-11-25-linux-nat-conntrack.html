@@ -164,7 +164,7 @@ pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); b
 </tbody></table></div>
 
 <div class="pairs">
-  <div class="pair"><div class="label">SNAT ≠ DNAT</div><p><b>S</b>ource = меняем отправителя (исход песочницы в интернет). <b>D</b>estination = меняем получателя (вход снаружи в песочницу или обращение к Service в k8s). Склейка из разбора 10.11: для выхода в интернет нужен SNAT/MASQUERADE, а не DNAT.</p></div>
+  <div class="pair"><div class="label">SNAT ≠ DNAT</div><p><b>S</b>ource = меняем отправителя (выход песочницы в интернет). <b>D</b>estination = меняем получателя (вход снаружи в песочницу или обращение к Service в k8s). Частая путаница: для выхода в интернет нужен именно SNAT/MASQUERADE, а не DNAT.</p></div>
   <div class="pair"><div class="label">DNAT ≠ маршрут</div><p>DNAT переписывает IP получателя в пакете (в <code>PREROUTING</code>), а таблица маршрутов <b>после него</b> решает, в какой интерфейс отправить пакет с этим новым адресом. Сама таблица маршрутов адреса не меняет.</p></div>
 </div>
 
