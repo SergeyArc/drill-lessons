@@ -14,11 +14,13 @@ a.l:hover{border-color:var(--accent)}a.l b{color:var(--accent)}a.l span{display:
 <a class="l" href="2026-11-16-linux-obrazy-store.html"><b>1. Из чего образ и где лежит</b><span>Образ = слои-архивы + манифест; реестр — склад, store — распакованная копия на узле; почему два разных образа почти не делят место.</span></a>
 <a class="l" href="2026-11-16-linux-vfs-overlay.html"><b>2. Как слои становятся файловой системой</b><span>vfs копирует всё дерево в каждый слой (диск растёт кратно), overlay делит нижние слои и пишет в тонкий верхний; copy-up копирует файл целиком.</span></a>
 <a class="l" href="2026-11-25-linux-storage-store.html"><b>3. Где живёт переиспользование</b><span>Общая база работает только внутри одного локального store на узле при overlay; почему свой dockerd в песочнице убивает экономию и что происходит на холодном узле.</span></a>
+<a class="l" href="2026-11-27-linux-gvisor-overlay.html"><b>4. Почему внутри gVisor overlay2 не встаёт</b><span>Метки удаления whiteout, запрет вложенного overlay (EINVAL), откат на vfs и сравнение обходов (tmpfs против нативного Pod).</span></a>
 <h2>Сеть в Linux</h2>
 <a class="l" href="2026-11-04-linux-veth-bridge.html"><b>1. veth и bridge</b><span>Как песочница в своём namespace подключается к хосту и к соседям: провод, коммутатор по MAC, где кадр уходит в ядро хоста.</span></a>
 <a class="l" href="2026-11-04-linux-route.html"><b>2. Таблица маршрутов</b><span>Куда ядро отправляет пакет: строка подсети и маршрут по умолчанию, самая точная строка выигрывает, своя таблица в каждом namespace, ip_forward.</span></a>
 <a class="l" href="2026-11-12-linux-netfilter.html"><b>3. netfilter: цепочки и путь пакета</b><span>Что ядро делает с пакетом по пути: точки и цепочки, почему пакет песочницы идёт через FORWARD, а не OUTPUT, default DROP и фильтрация внутри bridge.</span></a>
 <a class="l" href="2026-11-25-linux-nat-conntrack.html"><b>4. NAT и conntrack</b><span>SNAT/MASQUERADE в POSTROUTING и DNAT в PREROUTING, как conntrack переводит ответы обратно и почему ESTABLISHED не означает «разрешено».</span></a>
+<a class="l" href="2026-11-27-linux-ves-put.html"><b>5. Весь путь пакета и поломки изоляции</b><span>Все слои от veth до conntrack на одном маршруте, молчаливые дыры изоляции и диагностика потери сети по симптому.</span></a>
 <h2>k8s · сеть</h2>
 <a class="l" href="2026-10-29-k8s-put-paketa.html"><b>1. Путь пакета в k8s</b><span>Кто прокладывает сеть Pod, что такое Service и kube-proxy, где меняется адрес, а где выбирается дорога.</span></a>
 <a class="l" href="2026-10-29-k8s-networkpolicy.html"><b>2. NetworkPolicy в k8s</b><span>От записи в API до проверки пакета: кто исполняет политику, ipset и цепочки, молчаливые поломки и как проверить.</span></a>

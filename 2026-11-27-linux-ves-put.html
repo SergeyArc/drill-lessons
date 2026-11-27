@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="ru">
+<title>Весь путь пакета и поломки изоляции</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+.consolidate { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin-top: 1rem; }
+.consolidate a.btn { display: inline-block; text-decoration: none; margin: .4rem .4rem 0 0; }
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+.scheme .layer { opacity: .3; transition: opacity .15s; }
+.scheme.ab .l-l2 { opacity: 1; }
+.scheme.inet .l-l2, .scheme.inet .l-l3, .scheme.inet .l-nf, .scheme.inet .l-nat { opacity: 1; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Сеть в Linux · урок 5 из 5 (финал серии)</div>
+  <h1>Весь путь пакета и поломки изоляции</h1>
+  <div class="meta">Собираем все слои от veth до conntrack на одном пути и учимся ловить молчаливые поломки изоляции и сети · ~15 минут</div>
+  <div class="scope">
+    <p><b>Сценарий серии.</b> Один Linux-хост, две песочницы A (<code>10.0.0.2</code>) и B (<code>10.0.0.3</code>) в своих network namespace, veth-пары к общему <code>br0</code> (<code>10.0.0.1/24</code>), выход хоста — <code>eth0</code> (<code>203.0.113.10</code>). В уроках 1–4 мы разобрали каждый слой по отдельности. Здесь соединяем их в единую картину и смотрим, где конфигурация изоляции врёт молча.</p>
+    <p><b>Границы примера.</b> IPv4, Linux-хост с <code>bridge</code> и <code>netfilter</code>. Если песочницы подключаются без bridge (например, microVM с <code>TAP</code> + <code>veth</code> и подсетью <code>/30</code> на каждый запуск), шаг L2-коммутатора пропадает — трафик сразу идёт через IP-маршрутизацию и <code>FORWARD</code>.</p>
+    <p><b>Перед уроком:</b> <a href="2026-11-04-linux-veth-bridge.html">урок 1</a>, <a href="2026-11-04-linux-route.html">урок 2</a>, <a href="2026-11-12-linux-netfilter.html">урок 3</a> и <a href="2026-11-25-linux-nat-conntrack.html">урок 4</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-full">1. Два пути целиком</a><a href="#s-silent">2. Молчаливые дыры изоляции</a><a href="#s-broken">3. Молчаливая потеря сети</a><a href="#s-cards">4. Карточки</a><a href="#s-quiz">5. Квиз</a><a href="#s-session">6. Самопроверка</a><a href="#s-fix">7. Закрепить</a>
+  </nav>
+</header>
+
+<section id="s-full">
+<h2>1. Два пути целиком: A → B и A → интернет</h2>
+<p>Главная развилка всей серии: <b>поднимается ли пакет в IP-стек хоста</b>. Переключай вкладки и смотри, какие слои вообще участвуют в каждом сценарии.</p>
+
+<div class="tabs" role="tablist" aria-label="Маршрут">
+  <button role="tab" aria-selected="true" data-panel="walk-inet" data-scheme="inet">A → 8.8.8.8 и ответ обратно</button>
+  <button role="tab" aria-selected="false" data-panel="walk-ab" data-scheme="ab">A → B на одном bridge</button>
+</div>
+
+<div class="scheme inet" id="scheme">
+<svg viewBox="0 0 900 220" role="img" aria-label="Слои пути пакета: песочница A (таблица маршрутов и ARP), veth, bridge br0 на L2, затем IP-стек хоста: PREROUTING, таблица маршрутов хоста и ip_forward, FORWARD, POSTROUTING (MASQUERADE/conntrack), выход eth0">
+  <rect class="node" x="10" y="10" width="880" height="200" rx="10"/>
+  <text x="26" y="34" class="lbl">слои на пути пакета через хост</text>
+
+  <g class="layer l-l2">
+    <rect class="pod" x="24" y="68" width="128" height="72" rx="8"/>
+    <text x="38" y="96">песочница A</text><text x="38" y="116" class="lbl">маршрут + ARP</text>
+    <rect class="box" x="176" y="68" width="116" height="72" rx="8"/>
+    <text x="190" y="96">veth → br0</text><text x="190" y="116" class="lbl">L2 по MAC</text>
+  </g>
+
+  <g class="layer l-l3">
+    <rect class="route" x="318" y="68" width="148" height="72" rx="8"/>
+    <text x="332" y="96">маршрут хоста</text><text x="332" y="116" class="lbl">+ ip_forward</text>
+  </g>
+
+  <g class="layer l-nf">
+    <rect class="box" x="492" y="68" width="144" height="72" rx="8"/>
+    <text x="506" y="96">FORWARD</text><text x="506" y="116" class="lbl">NEW / ESTAB</text>
+  </g>
+
+  <g class="layer l-nat">
+    <rect class="box" x="662" y="68" width="212" height="72" rx="8"/>
+    <text x="676" y="96">POSTROUTING → eth0</text><text x="676" y="116" class="lbl">SNAT/MASQ + conntrack</text>
+  </g>
+
+  <line class="wire" x1="152" y1="104" x2="176" y2="104"/>
+  <line class="wire" x1="292" y1="104" x2="318" y2="104"/>
+  <line class="wire" x1="466" y1="104" x2="492" y2="104"/>
+  <line class="wire" x1="636" y1="104" x2="662" y2="104"/>
+</svg>
+</div>
+
+<ol class="walk" id="walk-inet">
+  <li><span><b>Внутри A:</b> таблица маршрутов A выбирает <code>default via 10.0.0.1</code> → ARP узнаёт MAC <code>br0</code> → кадр уходит через <code>veth</code>.<span class="who">ядро в namespace A</span></span></li>
+  <li><span><b>На bridge:</b> <code>br0</code> видит свой собственный MAC → поднимает пакет в IP-стек хоста.<span class="who">bridge в ядре хоста</span></span></li>
+  <li><span><b>Маршрут хоста:</b> <code>PREROUTING</code> → <code>8.8.8.8</code> не адрес хоста → нужен <code>ip_forward = 1</code> → таблица хоста выбирает <code>eth0</code>.<span class="who">таблица маршрутов хоста</span></span></li>
+  <li><span><b>Фильтр:</b> в <code>FORWARD</code> срабатывает allowlist для исходящего <code>NEW</code>.<span class="who">netfilter (FORWARD)</span></span></li>
+  <li class="hl"><span><b>Выход:</b> в <code>POSTROUTING</code> <code>SNAT/MASQUERADE</code> меняет <code>src</code> на <code>203.0.113.10</code>, а <code>conntrack</code> запоминает соединение.<span class="who">netfilter + conntrack</span></span></li>
+  <li><span><b>Ответ обратно:</b> приходит на <code>eth0</code> → в <code>PREROUTING</code> <code>conntrack</code> сам меняет <code>dst</code> обратно на <code>10.0.0.2</code> и метит <code>ESTABLISHED</code> → маршрут ведёт в <code>br0</code> → правило <code>established accept</code> в <code>FORWARD</code> пропускает ответ → кадр уходит в <code>veth</code> A.<span class="who">conntrack + маршрут + FORWARD</span></span></li>
+</ol>
+
+<ol class="walk" id="walk-ab" hidden>
+  <li><span><b>Внутри A:</b> <code>10.0.0.3</code> попадает в строку своей подсети <code>10.0.0.0/24</code> (без шлюза) → ARP узнаёт MAC песочницы B → кадр уходит в <code>veth</code>.<span class="who">ядро в namespace A</span></span></li>
+  <li class="hl"><span><b>На bridge:</b> <code>br0</code> видит MAC песочницы B (не свой!) и пересылает кадр прямо в порт <code>veth</code> B на L2.<span class="who">bridge по таблице MAC</span></span></li>
+  <li><span><b>Что НЕ участвует:</b> таблица маршрутов хоста, <code>ip_forward</code>, цепочка <code>FORWARD</code> и правила на <code>eth0</code> этот трафик вообще не видят.<span class="who">пакет не поднимался в IP-стек хоста</span></span></li>
+</ol>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему при обращении A → B на одном bridge выключение ip_forward и политика default DROP в FORWARD никак не мешают песочницам общаться?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Потому что A и B в одной подсети и на одном bridge: кадр идёт с MAC песочницы B, bridge пересылает его по MAC на L2 прямо в порт B. Пакет вообще не поднимается в IP-стек хоста, поэтому ни ip_forward, ни таблица маршрутов хоста, ни цепочка FORWARD его не встречают.</div>
+</div>
+</section>
+
+<section id="s-silent">
+<h2>2. Молчаливые дыры изоляции: «правила есть, изоляции нет»</h2>
+<p>Самый опасный класс дефектов в сетевой изоляции — когда правила успешно применились, ошибок нет, выход в интернет аккуратно закрыт, а песочница всё равно обходит границу.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Что настроено</th><th>Где дыра (что реально происходит)</th><th>Как закрыть</th></tr></thead>
+<tbody>
+<tr><td><b>Allowlist на выходном интерфейсе (<code>-o eth0</code>) или в <code>FORWARD</code>, а песочницы на одном <code>bridge</code></b></td><td>Трафик песочница ↔ песочница идёт внутри <code>bridge</code> на L2 и не попадает ни в <code>FORWARD</code>, ни на <code>eth0</code>. Соседи видят друг друга.</td><td>Разнести песочницы по разным <code>bridge</code> (или вообще без bridge — отдельные <code>/30</code>), либо фильтровать на уровне <code>bridge</code> (семейство <code>bridge</code> в <code>nftables</code>).</td></tr>
+<tr><td><b><code>default DROP</code> в <code>FORWARD</code>, но <code>INPUT</code> не закрыт</b></td><td>Песочница не ходит наружу, но свободно стучится на сервисы самого хоста по адресу шлюза <code>10.0.0.1</code> (<code>br0</code>) — этот трафик идёт в <code>INPUT</code>.</td><td>Явно закрывать <code>INPUT</code> со стороны интерфейсов песочниц (кроме нужного минимума, например DNS).</td></tr>
+<tr><td><b>Фильтр по IP на хосте, но у песочницы <code>CAP_NET_RAW</code> и нет антиспуфа на <code>bridge</code></b></td><td>Код в песочнице может слать сырые кадры и пакеты с чужим IP или MAC на общем L2-сегменте (подмена адреса / ARP-спуфинг).</td><td>Убрать <code>CAP_NET_RAW</code> из песочницы и не сажать недоверенные песочницы в общий L2-сегмент без антиспуфа на уровне bridge.</td></tr>
+<tr><td><b>Внешний прокси за <code>MASQUERADE</code> пытается различать песочницы по IP</b></td><td>После <code>MASQUERADE</code> прокси видит один адрес хоста (или пода воркера) для всех песочниц — изоляции и учёта по IP нет.</td><td>Идентифицировать песочницу не по IP за NAT, а по привязанному отзываемому токену или выделенному каналу.</td></tr>
+</tbody></table></div>
+
+<div class="key">
+  <p><b>Правило проверки:</b> чтение правил <code>nftables</code> и зелёный пинг наружу изоляцию не доказывают. Изоляция — негативное свойство: её проверяют попыткой <b>запрещённого</b> действия (подключиться из A в B, достучаться до порта хоста на <code>br0</code>, проверить счётчик запрещающего правила).</p>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Ты настроил изоляцию песочниц на хосте: запретил выход наружу в FORWARD. Назови две негативные проверки, которые стоит прогнать из песочницы A, чтобы убедиться, что изоляция не дырявая.</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Первая — попробовать достучаться из A до соседней песочницы B (проверяет, не ходят ли они на L2 внутри общего bridge мимо FORWARD). Вторая — попробовать достучаться из A до сервисов самого хоста на адресе шлюза br0 (проверяет цепочку INPUT, которую FORWARD не закрывает).</div>
+</div>
+</section>
+
+<section id="s-broken">
+<h2>3. Молчаливая потеря сети: где искать по симптому</h2>
+<p>Вторая сторона тех же слоёв: пакеты молча пропадают, и нужно быстро сузить место поломки, проверяя путь шаг за шагом, а не угадывая.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Симптом</th><th>Ближайшая причина</th><th>Где проверять первым делом</th></tr></thead>
+<tbody>
+<tr><td>A видит B, но не пингует даже шлюз <code>10.0.0.1</code></td><td>На <code>br0</code> не назначен IP-адрес шлюза (или интерфейс <code>br0</code> в <code>DOWN</code>).</td><td>Адрес и состояние <code>br0</code> на хосте.</td></tr>
+<tr><td>A пингует <code>10.0.0.1</code>, но <code>8.8.8.8</code> молчит, и на <code>eth0</code> запросы даже не выходят</td><td>Выключен <code>ip_forward</code> на хосте, либо правило в <code>FORWARD</code> режет исходящий пакет.</td><td><code>ip_forward</code>, затем счётчики правил в <code>FORWARD</code>.</td></tr>
+<tr><td>На <code>eth0</code> запросы уходят с <code>src 10.0.0.2</code>, ответов нет вообще</td><td>Нет <code>SNAT / MASQUERADE</code> в <code>POSTROUTING</code>.</td><td>Цепочка <code>POSTROUTING</code> (NAT).</td></tr>
+<tr><td>На <code>eth0</code> запросы уходят с адресом хоста и ответы приходят обратно, но до A не доходят</td><td>В <code>FORWARD</code> стоит <code>default DROP</code> без работающего правила для <code>ESTABLISHED</code> (или правило привязано не к тому интерфейсу).</td><td>Правило <code>ct state established,related</code> и его счётчики в <code>FORWARD</code>.</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Из песочницы A ping 8.8.8.8 висит без ответов. На eth0 хоста tcpdump показывает: запросы уходят с адресом хоста 203.0.113.10, и ответы с 8.8.8.8 приходят обратно на eth0. Какие два слоя ты сразу исключил и где осталась поломка?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Исключены L2/маршрут туда, ip_forward и SNAT/MASQUERADE (запросы ушли наружу уже с адресом хоста и ответы вернулись). Поломка на обратном пути внутри хоста — чаще всего в FORWARD стоит default DROP, а правило для ESTABLISHED отсутствует или не матчит входящий интерфейс.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>4. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>5. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>6. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Без схемы: проведи пакет из A (<code>10.0.0.2</code>) на <code>8.8.8.8</code> и ответ обратно, называя по порядку все слои — от таблицы маршрутов A до обратного <code>conntrack</code>.</li>
+  <li>Диагностика: из A <code>ping 10.0.0.1</code> проходит, а <code>ping 8.8.8.8</code> молчит. Какие два шага проверки на хосте быстрее всего разделят причины «выключен <code>ip_forward</code> / режет <code>FORWARD</code>», «нет <code>MASQUERADE</code>» и «режет ответы <code>ESTABLISHED</code>»?</li>
+  <li>Перенос: если песочницы подключаются к хосту без <code>bridge</code> (у каждой своя точка-точка подсеть <code>/30</code> и отдельный <code>veth</code> на хост), по какому пути пойдёт трафик A → B и какая цепочка его сможет остановить?</li>
+</ul>
+</section>
+
+<section id="s-fix">
+<h2>7. Закрепить</h2>
+<div class="consolidate">
+  <p><b>Финал серии «Сеть в Linux»:</b> после самопроверки этого урока закрывается вся база (L2 → L3 → netfilter → NAT/conntrack). Дальше закрепление идёт практикой в <code>05-lab.md</code> (шаги 3–6 в shell) и возвратом к k8s-сети уже с твёрдой опорой.</p>
+</div>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://wiki.nftables.org/wiki-nftables/index.php/Netfilter_hooks">Netfilter hooks — nftables wiki</a> — сводная схема прохождения пакета через точки IPv4/IPv6 и семейства <code>bridge</code>.</li>
+  <li><a href="https://man7.org/linux/man-pages/man7/network_namespaces.7.html">network_namespaces(7)</a> — изоляция сетевого стека, интерфейсов, маршрутов и правил на уровне namespace.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-11-27-linux-ves-put', cards: [{"q": "По какому признаку bridge выбирает порт для кадра?", "a": "По MAC получателя из своей таблицы известных адресов; IP он не смотрит.", "deck": "linux-04-set-izolyatsii"}, {"q": "Что делает bridge с кадром на собственный MAC?", "a": "Передаёт пакет IP-стеку хоста, и дальше дорогу выбирает IP-маршрутизация хоста.", "deck": "linux-04-set-izolyatsii"}, {"q": "Что будет с пакетом песочницы в интернет, если на хосте выключен ip_forward?", "a": "Хост молча его отбросит: пакет адресован не хосту, а пересылать чужие пакеты хосту не разрешено.", "deck": "linux-04-set-izolyatsii"}, {"q": "Почему исходящий пакет песочницы идёт через FORWARD, а не OUTPUT?", "a": "OUTPUT — для пакетов, рождённых самим хостом; пакет песочницы хост лишь пересылает, поэтому он попадает в FORWARD.", "deck": "linux-04-set-izolyatsii"}, {"q": "Почему правило фильтрации на выходном интерфейсе хоста не изолирует песочницы на одном bridge?", "a": "Трафик между ними идёт внутри bridge, не проходит через тот интерфейс и FORWARD, поэтому правило его не видит.", "deck": "linux-04-set-izolyatsii"}, {"q": "В какой точке пути пакета выполняется SNAT и почему?", "a": "В POSTROUTING, после выбора маршрута — к этому моменту известен исходящий интерфейс, а правила FORWARD видели исходный адрес песочницы.", "deck": "linux-04-set-izolyatsii"}, {"q": "Как ответ на пакет после SNAT возвращается именно в нужную песочницу?", "a": "Ядро находит соединение в conntrack и автоматически подменяет адрес назначения обратно на приватный адрес песочницы.", "deck": "linux-04-set-izolyatsii"}, {"q": "Означает ли состояние ESTABLISHED в conntrack, что пакет автоматически разрешён?", "a": "Нет: conntrack только определяет состояние пакета, а пропускать его или отбросить решает отдельное правило фильтрации.", "deck": "linux-04-set-izolyatsii"}, {"q": "Почему сервис за SNAT (MASQUERADE) не отличает песочницы по IP-адресу отправителя?", "a": "После подмены он видит адрес хоста (или пода воркера), а исходный приватный адрес песочницы до него не доходит.", "deck": "linux-04-set-izolyatsii"}, {"q": "Чем проверяют, что изоляция между сегментами работает?", "a": "Попыткой соединения из одной среды в другую — чтения правил nftables недостаточно.", "deck": "linux-04-set-izolyatsii"}], quiz: [
+  { q: 'Песочница A пингует B на том же bridge, но не пингует шлюз 10.0.0.1. Что вероятнее сломано?',
+    ok: 'На br0 хоста не назначен адрес 10.0.0.1 (или br0 в DOWN)',
+    no: ['Выключен ip_forward', 'Не настроен MASQUERADE', 'В OUTPUT стоит default DROP'],
+    ex: 'Для A → B хосту не нужен IP на br0 (работает как L2-коммутатор). А 10.0.0.1 — это именно адрес самого br0.' },
+  { q: 'На eth0 хоста запросы песочницы уходят с src 10.0.0.2, ответов нет. Чего не хватает?',
+    ok: 'SNAT / MASQUERADE в POSTROUTING',
+    no: ['ip_forward на хосте', 'DNAT в PREROUTING', 'Правила в INPUT'],
+    ex: 'Раз пакет дошёл до eth0, маршрут и ip_forward сработали. Нет подмены приватного src на внешний адрес хоста.' },
+  { q: 'В FORWARD стоит default DROP, наружу ничего не ходит. При этом A спокойно открывает внутренний API на 10.0.0.1:8080. Почему?',
+    ok: '10.0.0.1 — адрес самого хоста, трафик идёт в INPUT, а не в FORWARD',
+    no: ['FORWARD пропускает локальные порты', 'Сработал MASQUERADE', 'Пакет прошёл через OUTPUT'],
+    ex: 'Трафик к адресу самого хоста идёт в INPUT. Закрытие FORWARD защищает только пересылку дальше, но не локальные сервисы хоста.' },
+  { q: 'Песочницы перевели с общего bridge на отдельные подсети /30 без bridge. Что изменилось для трафика A → B?',
+    ok: 'Теперь пакет идёт через IP-маршрутизацию хоста и попадает в FORWARD',
+    no: ['Трафик A → B по-прежнему обходит FORWARD', 'Для A → B стал нужен MASQUERADE', 'Трафик A → B пошёл через INPUT'],
+    ex: 'Без общего bridge и общей подсети A шлёт пакет через шлюз хоста, ядро пересылает его дальше, и цепочка FORWARD его контролирует.' },
+  { q: 'На eth0 ответы с 8.8.8.8 приходят на хост, но до песочницы A не доходят. Где наиболее вероятная причина?',
+    ok: 'В FORWARD нет работающего правила для ESTABLISHED (или не тот интерфейс)',
+    no: ['Нет MASQUERADE на выходе', 'На br0 нет адреса 10.0.0.1', 'Выключен ARP в песочнице A'],
+    ex: 'Если ответы вернулись на eth0, то выход, маршрут и MASQUERADE сработали. Застревает обратный путь — обычно default DROP в FORWARD.' },
+  { q: 'Чем убедиться, что изоляция между песочницами A и B реально работает?',
+    ok: 'Попробовать соединиться из A в B (негативная проверка) и проверить счётчик правила',
+    no: ['Проверить, что A и B в разных network namespace', 'Проверить, что пинг в интернет работает', 'Прочитать конфиг nftables глазами'],
+    ex: 'Разные namespace не запрещают связь через bridge/маршрутизацию, а чтение правил не ловит промах цепочки или интерфейса.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>

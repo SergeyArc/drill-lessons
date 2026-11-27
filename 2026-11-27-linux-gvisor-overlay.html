@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ru">
+<title>Почему внутри gVisor overlay2 не встаёт</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+.consolidate { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin-top: 1rem; }
+.consolidate a.btn { display: inline-block; text-decoration: none; margin: .4rem .4rem 0 0; }
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Хранение образов · урок 4 из 5</div>
+  <h1>Почему внутри gVisor overlay2 не встаёт</h1>
+  <div class="meta">Зачем нужны метки удаления (whiteout), почему вложенный overlay запрещён и откуда в песочнице берётся vfs · ~10 минут</div>
+  <div class="scope">
+    <p><b>Сценарий серии.</b> В уроках 2–3 мы выяснили, что внутренний Docker в песочнице на драйвере <code>vfs</code> раздувает образ <code>3,8 ГиБ</code> в десятки гигабайт. Возникает естественный вопрос: «А почему бы просто не включить <code>overlay2</code> внутри песочницы?» В этом уроке разбираем, почему ядро (и песочница вроде gVisor) в этом отказывает и какие есть обходы.</p>
+    <p><b>Границы примера.</b> Внутренний <code>dockerd</code> (Docker-in-Docker) внутри контейнера или песочницы gVisor. Разбираем сам запрет вложенного <code>overlay</code>, роль меток удаления (<code>whiteout</code>) и практические обходы — без внутренностей VFS ядра и без синтаксиса флагов <code>mount</code>.</p>
+    <p><b>Перед уроком:</b> <a href="2026-11-16-linux-vfs-overlay.html">урок 2 «vfs против overlay»</a> и <a href="2026-11-25-linux-storage-store.html">урок 3 «Где живёт переиспользование»</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-whiteout">1. Как overlay удаляет файлы</a><a href="#s-nested">2. Почему вложенный overlay запрещён</a><a href="#s-workaround">3. Обходы и признаки</a><a href="#s-cards">4. Карточки</a><a href="#s-quiz">5. Квиз</a><a href="#s-session">6. Самопроверка</a><a href="#s-fix">7. Закрепить</a>
+  </nav>
+</header>
+
+<section id="s-whiteout">
+<h2>1. Как overlay удаляет файл из нижнего слоя: whiteout</h2>
+<p>Нижние слои образа (<code>lower</code>) открыты <b>только для чтения</b>. Представь: контейнер удаляет файл <code>/app/old.txt</code>, который лежит в нижнем слое. Физически стереть его из <code>lower</code> нельзя — на него смотрят другие контейнеры.</p>
+<p>Как тогда сделать вид, что файла больше нет? Драйвер <code>overlayfs</code> кладёт в верхний слой (<code>upper</code>) специальный служебный файл-заглушку — <b>whiteout</b> («замазку»). Когда контейнер смотрит на папку, <code>overlayfs</code> видит whiteout сверху и <b>прячет</b> одноимённый файл из нижнего слоя.</p>
+
+<pre class="tree">lower (только чтение):  app/old.txt   ← лежит на месте, его нельзя трогать
+upper (правки):         app/old.txt   ← служебный маркер whiteout («спрячь этот файл»)
+что видит контейнер:    папка app пуста</pre>
+
+<p>Кроме whiteout, <code>overlayfs</code> использует служебные расширенные атрибуты папок (<code>xattr</code>) в верхнем слое — например, чтобы пометить, что целую папку удалили и создали заново.</p>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Если нижний слой образа только для чтения, как overlayfs «удаляет» файл, который пришёл из нижнего слоя?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Он не стирает файл в нижнем слое, а кладёт в верхний слой специальный служебный маркер whiteout. При чтении overlayfs видит этот маркер сверху и скрывает файл из нижнего слоя от контейнера.</div>
+</div>
+</section>
+
+<section id="s-nested">
+<h2>2. Почему нельзя положить overlay поверх overlay</h2>
+<p>Теперь посмотри, что происходит, когда ты запускаешь внутренний <code>dockerd</code> внутри контейнера или песочницы gVisor:</p>
+<pre class="tree">Внешняя песочница уже склеена через overlay (lower образа + upper песочницы)
+  └─ внутри неё лежит папка /var/lib/docker (на этом же overlay!)
+       └─ внутренний dockerd пытается смонтировать СВОЙ overlay2
+          с верхним слоем (upper) внутри /var/lib/docker
+            └─ отказ: ошибка mount (EINVAL)</pre>
+
+<p><b>Почему возникает конфликт.</b> Внутреннему <code>overlay</code> нужно самому писать свои маркеры <code>whiteout</code> и служебные <code>xattr</code> в свой верхний слой. Но этот верхний слой сам лежит на <b>внешнем</b> <code>overlay</code>, который интерпретирует точно такие же маркеры и атрибуты как свои собственные! Внешний и внутренний слои путают, кому принадлежит метка удаления.</p>
+<p>Поэтому ядро Linux (и ядро песочницы gVisor) <b>запрещает</b> монтировать <code>overlayfs</code>, если его верхний слой (<code>upperdir</code>) сам лежит на <code>overlayfs</code>: системный вызов <code>mount</code> возвращает ошибку <code>EINVAL</code>.</p>
+
+<div class="key">
+  <p><b>Откуда берётся vfs:</b> когда внутреннему <code>dockerd</code> не дают смонтировать <code>overlay2</code> на <code>/var/lib/docker</code>, он либо падает при старте, либо (если конфигурация платформы или сам демон откатывается на запасной вариант) запускается на <code>--storage-driver=vfs</code>. Отсюда и раздувание диска в десятки гигабайт — как вынужденная расплата за вложенный Docker.</p>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему ядро отказывает в монтировании overlay2, если каталог /var/lib/docker внутри песочницы сам лежит на overlay?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Внутреннему overlay нужно писать в верхний слой свои маркеры удаления (whiteout) и служебные атрибуты, а внешний overlay использует точно такие же маркеры. Чтобы слои не конфликтовали, ядро запрещает вложенный upperdir поверх overlay и возвращает ошибку mount (EINVAL).</div>
+</div>
+</section>
+
+<section id="s-workaround">
+<h2>3. Как это обходят — и чем отличаются варианты</h2>
+<p>Запрет касается именно ситуации «верхний слой <code>overlay</code> лежит на другом <code>overlay</code>». Значит, есть три выхода — у каждого своя цена:</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Вариант</th><th>Как работает</th><th>Плюсы и цена</th></tr></thead>
+<tbody>
+<tr><td><b>1. Откат на <code>vfs</code></b></td><td>Внутренний Docker работает обычными копиями папок, вложенный <code>mount</code> не нужен.</td><td>Работает везде, но диск раздувается кратно слоям (десятки ГБ на песочницу) и старт медленный.</td></tr>
+<tr><td><b>2. Отдельная ФС под <code>/var/lib/docker</code></b> (<code>tmpfs</code> в памяти или обычный том диска)</td><td>Поверх <code>/var/lib/docker</code> монтируют не-overlay ФС (в руководстве gVisor для Docker-in-gVisor часто используют <code>tmpfs</code>). Теперь <code>upperdir</code> лежит на обычной ФС, и <code>overlay2</code> встаёт.</td><td>Убирает <code>vfs</code> внутри песочницы, но: (а) <code>tmpfs</code> ест RAM; (б) <b>store всё равно отдельный</b> у каждой песочницы — общей базы между запусками нет (урок 3).</td></tr>
+<tr><td><b>3. Убрать внутренний Docker</b> (нативные контейнеры в K8s Pod)</td><td>Вложенного Docker нет вообще: контейнеры запускает <code>containerd</code> узла на общем <code>overlay</code>.</td><td>Снимает сразу обе проблемы: нет вложенного overlay (не нужен <code>vfs</code>) и появляется один общий <code>store</code> на узле.</td></tr>
+</tbody></table></div>
+
+<p><b>Признаки проблемы на практике:</b></p>
+<div class="tbl"><table>
+<thead><tr><th>Что видно</th><th>О чём это говорит</th></tr></thead>
+<tbody>
+<tr><td>Внутренний <code>dockerd</code> падает при старте с ошибкой монтирования <code>overlay2</code> (<code>EINVAL</code> / <code>invalid argument</code>)</td><td><code>/var/lib/docker</code> лежит на <code>overlay</code> внешней песочницы — вложенный <code>overlay</code> запрещён.</td></tr>
+<tr><td>Внутренний <code>dockerd</code> стартует только с флагом <code>--storage-driver=vfs</code></td><td>То же: обход запрета через откат на <code>vfs</code> ценой диска и скорости.</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Если в песочнице gVisor смонтировать tmpfs на /var/lib/docker, внутренний dockerd заработает на overlay2. Какую проблему из двух это решает, а какую — нет?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Это решает проблему vfs внутри одной песочницы (слои образа не копируются на каждый слой), но не решает границу store: у каждой песочницы остаётся свой отдельный tmpfs-store, каждая всё равно качает и распаковывает образ заново — да ещё и тратит на это RAM.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>4. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>5. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>6. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Без схемы: почему внутренний Docker внутри песочницы на <code>overlay</code> не может использовать <code>overlay2</code> на обычной папке <code>/var/lib/docker</code>?</li>
+  <li>Сравнение: чем обход «<code>tmpfs</code> на <code>/var/lib/docker</code>» отличается по эффекту от переноса контейнеров из внутреннего Docker в нативный K8s Pod?</li>
+  <li>Диагностика: при запуске внутреннего <code>dockerd</code> в песочнице лог показывает <code>overlay2: invalid argument</code>, а с <code>--storage-driver=vfs</code> демон стартует. В чём причина?</li>
+</ul>
+</section>
+
+<section id="s-fix">
+<h2>7. Закрепить</h2>
+<div class="consolidate">
+  <p><b>Когда:</b> завтра — карточки этого урока ещё раз (<a href="#s-cards">раздел 4</a>, «Все заново»), потом через 3–4 дня.</p>
+  <p class="aside">Следующий урок серии — последний, 5-й («Рычаги экономии»): сведём три приёма (общая база / CoW / ленивая загрузка) и поймём, когда какой рычаг решает узкое место.</p>
+</div>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://docs.kernel.org/filesystems/overlayfs.html">Overlay Filesystem — Linux Kernel Documentation</a> — механизм <code>whiteout</code> для удаления файлов из <code>lowerdir</code> и ограничения на тип файловой системы для <code>upperdir</code>.</li>
+  <li><a href="https://gvisor.dev/docs/tutorials/docker-in-gvisor/">Docker in gVisor — gVisor Documentation</a> — запуск внутреннего Docker в gVisor и монтирование отдельной ФС (<code>tmpfs</code> / volume) на <code>/var/lib/docker</code>.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-11-27-linux-gvisor-overlay', cards: [{"q": "Что такое whiteout в overlayfs?", "a": "Специальный служебный маркер в верхнем слое, который говорит overlayfs скрыть файл, удалённый контейнером из нижнего слоя.", "deck": "linux-06-hranenie-obrazov"}, {"q": "Почему нельзя смонтировать overlay поверх другого overlay?", "a": "Ядро запрещает вложенный overlay с верхним слоем поверх overlay (ошибка EINVAL), потому что метки удаления (whiteout) и служебные атрибуты слоёв конфликтуют между собой.", "deck": "linux-06-hranenie-obrazov"}, {"q": "Почему внутренний Docker внутри песочницы на overlay часто откатывается на vfs?", "a": "Его каталог /var/lib/docker сам лежит поверх overlay песочницы, поэтому ядро отказывает в монтировании второго overlay2, и остаётся запасной драйвер vfs.", "deck": "linux-06-hranenie-obrazov"}, {"q": "Как обходят запрет вложенного overlay для внутреннего Docker, не переходя на vfs?", "a": "Монтируют поверх /var/lib/docker отдельную файловую систему (например, tmpfs в памяти или обычный том диска), чтобы верхний слой не лежал на overlay.", "deck": "linux-06-hranenie-obrazov"}, {"q": "Чем vfs отличается от overlay в хранении слоёв?", "a": "vfs копирует всё дерево предыдущих слоёв в каждый новый слой и в контейнер, а overlay держит нижние слои в одном экземпляре и пишет в верхний слой только изменённое.", "deck": "linux-06-hranenie-obrazov"}, {"q": "По какому признаку на диске видно, что драйвер — vfs, а не overlay?", "a": "Место под образом кратно больше суммы его слоёв и растёт с каждым новым контейнером того же образа.", "deck": "linux-06-hranenie-obrazov"}], quiz: [
+  { q: 'Зачем overlayfs нужен маркер whiteout в верхнем слое?',
+    ok: 'Чтобы скрыть от контейнера файл, удалённый из read-only нижнего слоя',
+    no: ['Чтобы ускорить скачивание слоя из реестра', 'Чтобы копировать файл из нижнего слоя при правке', 'Чтобы сжимать верхний слой на диске'],
+    ex: 'Нижний слой только для чтения — стереть файл там нельзя. Вместо этого в upper кладётся маркер whiteout, который прячет файл.' },
+  { q: 'Почему ядро отказывает монтировать overlay2 поверх другого overlay?',
+    ok: 'Метки удаления (whiteout) и служебные атрибуты внешнего и внутреннего overlay конфликтуют',
+    no: ['Потому что у overlay не хватает места на диске', 'Потому что в Linux вообще нельзя монтировать две ФС', 'Потому что реестр запрещает вложенный overlay'],
+    ex: 'Верхний слой внутреннего overlay должен сам хранить whiteout и xattr, но на внешнем overlay те же механизмы уже заняты им самим — ядро возвращает EINVAL.' },
+  { q: 'В песочнице на /var/lib/docker смонтировали tmpfs, и внутренний Docker заработал на overlay2. Появилась ли общая база между песочницами?',
+    ok: 'Нет: у каждой песочницы свой tmpfs-store, база между ними не делится',
+    no: ['Да, потому что теперь используется overlay2', 'Да, потому что tmpfs общий для всего узла', 'Да, если отключить whiteout'],
+    ex: 'tmpfs снимает запрет вложенного overlay внутри одной песочницы, но каждая песочница всё равно имеет свой изолированный store (и тратит RAM).' },
+  { q: 'Внутренний dockerd в песочнице падает с ошибкой mount overlay2 (EINVAL), но стартует с --storage-driver=vfs. В чём причина?',
+    ok: '/var/lib/docker лежит на overlay внешней песочницы, и вложенный overlay запрещён',
+    no: ['Образ задачи повреждён в реестре', 'Не хватает прав для pull образа', 'На узле не установлен containerd'],
+    ex: 'vfs не требует монтировать вложенный overlay — работает обычными копиями папок, поэтому стартует там, где overlay2 получает EINVAL.' },
+  { q: 'Какое решение одновременно убирает и vfs, и дублирование базы между запусками на одном узле?',
+    ok: 'Убрать внутренний Docker и запускать контейнеры нативным Pod из общего store узла',
+    no: ['Оставить внутренний Docker и включить --storage-driver=vfs', 'Смонтировать tmpfs на /var/lib/docker внутри каждой песочницы', 'Перенести образы в другой реестр'],
+    ex: 'Нативный Pod на containerd узла убирает вложенность (работает overlay) и даёт всем запускам на узле один общий store.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>
