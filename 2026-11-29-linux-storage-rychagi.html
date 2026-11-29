@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="ru">
+<title>Рычаги экономии: база, изменения, доставка</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+.consolidate { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin-top: 1rem; }
+.consolidate a.btn { display: inline-block; text-decoration: none; margin: .4rem .4rem 0 0; }
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Хранение образов · урок 5 из 5 (финал серии)</div>
+  <h1>Рычаги экономии: база, изменения, доставка</h1>
+  <div class="meta">Три независимые оси затрат, три рычага экономии и как по симптому понять, какой рычаг нужен именно сейчас · ~10 минут</div>
+  <div class="scope">
+    <p><b>Сценарий серии.</b> В уроках 1–4 мы разобрали, как образ хранится и разворачивается на узле (реестр → <code>store</code> → <code>overlay</code> vs <code>vfs</code> → запрет вложенного <code>overlay</code>). В финальном уроке собираем общую карту: любая система запуска контейнеров платит за три разные вещи — <b>базу</b>, <b>изменения</b> и <b>доставку</b> — и под каждую нужен свой рычаг.</p>
+    <p><b>Границы примера.</b> Архитектурный выбор и диагностика узкого места: когда достаточно общего <code>store</code> на <code>overlay</code>, а когда нужна ленивая загрузка (remote snapshotters: <code>eStargz</code>, <code>Nydus</code>, <code>SOCI</code>). Внутренний формат EROFS/Nydus и сборка индексов — за границей этого урока.</p>
+    <p><b>Перед уроком:</b> <a href="2026-11-16-linux-obrazy-store.html">урок 1</a>, <a href="2026-11-16-linux-vfs-overlay.html">урок 2</a>, <a href="2026-11-25-linux-storage-store.html">урок 3</a> и <a href="2026-11-27-linux-gvisor-overlay.html">урок 4</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-axes">1. Три оси и три рычага</a><a href="#s-lazy">2. Ленивая загрузка</a><a href="#s-choose">3. Когда какой рычаг</a><a href="#s-cards">4. Карточки</a><a href="#s-quiz">5. Квиз</a><a href="#s-session">6. Самопроверка</a><a href="#s-fix">7. Закрепить</a>
+  </nav>
+</header>
+
+<section id="s-axes">
+<h2>1. Три оси учёта: база, изменения, доставка</h2>
+<p>Когда запуск контейнеров оказывается «медленным» или «съедает диск», это почти никогда не одна проблема. У затрат всегда три независимые оси:</p>
+
+<pre class="tree">1. База        — сколько раз исходные файлы образа лежат на диске
+                 Рычаг: общая база (один store узла + overlay)
+
+2. Изменения   — сколько места уходит, когда контейнер правит файлы
+                 Рычаг: Copy-on-Write / CoW (верхний слой upper поверх read-only lower)
+
+3. Доставка    — сколько качается и распаковывается до старта на холодном узле
+                 Рычаг: ленивая загрузка (lazy loading — подтягивать файл при чтении)</pre>
+
+<div class="key">
+  <p><b>Один рычаг не чинит чужую ось.</b> Общий <code>store</code> на <code>overlay</code> убирает дублирование базы на прогретом узле, но <b>не ускоряет</b> первый холодный <code>pull</code> на пустом узле. А ленивая загрузка ускоряет первый старт, но <b>не спасёт</b>, если контейнер переписывает по 1 ГБ файлов из нижнего слоя через <code>copy-up</code>.</p>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">На узле уже настроен общий store и overlay — второй запуск образа занимает 2 секунды и +1 МБ. Но каждый раз, когда задача попадает на новый холодный узел, старт длится 3 минуты. Какая из трёх осей сейчас узкое место?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Ось доставки (холодный старт). База и изменения на прогретом узле уже решены общим store и overlay, но на пустом узле обычный pull всё равно качает и распаковывает весь образ целиком до запуска контейнера.</div>
+</div>
+</section>
+
+<section id="s-lazy">
+<h2>2. Ленивая загрузка (lazy loading): как работает и чем закрывается</h2>
+<p><b>Проблема на числах.</b> Образ весит <code>12 ГБ</code> (компиляторы, библиотеки, SDK), но конкретный запуск читает лишь <code>5%</code> файлов — около <code>600 МБ</code>. При обычном <code>pull</code> узел обязан скачать и распаковать все <code>12 ГБ</code>, прежде чем процесс вообще запустится.</p>
+<p><b>Идея ленивой загрузки.</b> Контейнер стартует <b>сразу</b>, скачав только оглавление (индекс файлов). Когда процесс внутри открывает конкретный файл (<code>open/read</code>), специальный компонент на узле перехватывает обращение, подтягивает нужный кусок из реестра по сети и кэширует локально. Остальные 95% образа вообще могут никогда не скачаться.</p>
+
+<pre class="tree">Обычный pull (12 ГБ образ, задача читает 600 МБ):
+  скачать 12 ГБ → распаковать 12 ГБ → [через 3 мин] старт процесса
+
+Ленивая загрузка (remote snapshotter):
+  скачать индекс (~несколько МБ) → [через пару секунд] старт процесса
+  → процесс читает файл → подтянуть только нужные 600 МБ на лету</pre>
+
+<div class="pairs">
+  <div class="pair"><div class="label">Чем закрывается на практике</div><p>В <code>containerd</code> это делают <b>удалённые снапшоттеры</b> (remote snapshotters): <code>eStargz</code> (Stargz Snapshotter), <code>Nydus</code> (формат поверх EROFS/FUSE), <code>AWS SOCI</code>. Общее у них одно: образ монтируется до полного скачивания, а блоки подгружаются по требованию.</p></div>
+  <div class="pair"><div class="label">Цена и ограничения</div><p>Нужны поддержка на узле (remote snapshotter) и обычно пересборка или индексация образов в реестре; при активном чтении разных файлов появляются сетевые задержки на лету, а если задача всё равно читает 90% образа, выигрыш по трафику исчезает.</p></div>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Когда ленивая загрузка (eStargz / Nydus / SOCI) даёт заметный выигрыш, а когда она почти бесполезна?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Выигрыш большой, когда образ тяжёлый, узлы часто «холодные» (или образов много и они редко повторяются на одном узле), а задача реально читает малую долю файлов. Бесполезна, когда узлы уже прогреты общим store (образ локально есть) или когда процесс при старте всё равно читает почти весь образ.</div>
+</div>
+</section>
+
+<section id="s-choose">
+<h2>3. Карта выбора: симптом → нужный рычаг</h2>
+<p>Сводим всю серию в одну диагностическую таблицу. Прежде чем тащить сложный инструмент вроде Nydus, проверяют, не сломана ли более простая ось.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Симптом</th><th>Узкая ось</th><th>Что делать (рычаг)</th></tr></thead>
+<tbody>
+<tr><td>Один контейнер весит в 5–10 раз больше образа (например, 3,8 ГБ → 40 ГБ)</td><td>База внутри <code>store</code> (<code>vfs</code>)</td><td>Перейти с <code>vfs</code> на <code>overlay</code> (если мешает вложенный Docker — убрать его, урок 4).</td></tr>
+<tr><td>1 контейнер = 4 ГБ, 10 контейнеров того же образа на одном узле = 40 ГБ, каждый делает <code>pull</code></td><td>Граница <code>store</code></td><td>Убрать раздельный <code>dockerd</code> в песочнице, запускать на одном общем <code>store</code> узла (урок 3).</td></tr>
+<tr><td>На общем <code>overlay</code> правка пары байт в большом файле добавляет гигабайты в <code>upper</code></td><td>Изменения (<code>copy-up</code>)</td><td>Не править крупные файлы из <code>lower</code> на месте (вынести данные на отдельный том или пересмотреть работу с файлом, урок 2).</td></tr>
+<tr><td>На прогретом узле всё быстро, но образов сотни, узлы часто холодные, а каждый образ 10+ ГБ и читается на 5%</td><td>Доставка (холодный <code>pull</code>)</td><td>Включать <b>ленивую загрузку</b> (remote snapshotter: <code>eStargz</code>, <code>Nydus</code>, <code>SOCI</code>) или кэширующее зеркало реестра рядом с узлами.</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Команда жалуется на медленный старт песочниц и предлагает сразу внедрять Nydus (ленивую загрузку). При проверке видно, что образ весит 3 ГБ, песочницы крутятся на одном узле, но внутри каждой свой dockerd на vfs (бокс раздувается до 45 ГБ). Нужен ли здесь Nydus первым шагом?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Нет. Здесь сломана ось базы (vfs + раздельный store на каждую песочницу) — образ 3 ГБ перекачивается и копируется по слоям на каждый запуск. Сначала нужно убрать внутренний dockerd и vfs и перейти на общий store узла с overlay; после этого повторные запуски на узле станут мгновенными без усложнения инфраструктуры.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>4. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>5. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>6. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Без схемы: назови три оси затрат хранения/запуска контейнеров и какой рычаг закрывает каждую из них.</li>
+  <li>Выбор рычага: на кластере 200 разных тяжёлых образов (по 12 ГБ), каждый запускается по 1–2 раза на случайном холодном узле, причём задача читает только 5% файлов. Общий <code>store</code> на <code>overlay</code> уже настроен. Почему он не спасает и какой рычаг здесь нужен?</li>
+  <li>Ловушка: почему ленивая загрузка не решает проблему, когда контейнер меняет один байт в файле 2 ГБ из нижнего слоя и диск мгновенно вырастает на 2 ГБ?</li>
+</ul>
+</section>
+
+<section id="s-fix">
+<h2>7. Закрепить</h2>
+<div class="consolidate">
+  <p><b>Финал серии «Хранение образов и ФС контейнера»:</b> после самопроверки этого урока закрыт весь блок хранения (образ/store → vfs/overlay/copy-up → границы store → вложенный overlay в gVisor → три рычага экономии).</p>
+</div>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://github.com/containerd/stargz-snapshotter">containerd/stargz-snapshotter</a> — удалённый снапшоттер для containerd с ленивой загрузкой образов в формате eStargz.</li>
+  <li><a href="https://nydus.dev/">Nydus Image Service</a> — ленивая доставка образов для containerd (подгрузка блоков по требованию без полного предварительного pull).</li>
+  <li><a href="https://github.com/awslabs/soci-snapshotter">AWS SOCI Snapshotter</a> — Seekable OCI: ленивая загрузка стандартных OCI-образов по отдельному индексу без пересборки самих слоёв.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-11-29-linux-storage-rychagi', cards: [{"q": "Три приёма, которыми контейнерные системы экономят место и доставку?", "a": "Общая база (хранить исходные файлы один раз на всех), copy-on-write (место только под изменённое) и ленивая загрузка (подтягивать файл при открытии, не весь образ заранее).", "deck": "linux-06-hranenie-obrazov"}, {"q": "Какую задачу решает ленивая загрузка образа (lazy loading)?", "a": "Ускоряет первый холодный старт тяжёлого образа: контейнер запускается без полного pull, а файлы подтягиваются из реестра по мере первого чтения.", "deck": "linux-06-hranenie-obrazov"}, {"q": "Почему общий store узла на overlay не ускоряет первый холодный старт на новом узле?", "a": "Общая база экономит повторные запуски на уже прогретом узле, а на холодном узле store пустой и обычный pull всё равно качает весь образ заранее.", "deck": "linux-06-hranenie-obrazov"}, {"q": "Чем на практике закрывается ленивая загрузка образов в containerd?", "a": "Удалёнными снапшоттерами (remote snapshotters) вроде eStargz (Stargz Snapshotter), Nydus или AWS SOCI, которые подгружают файлы по запросу.", "deck": "linux-06-hranenie-obrazov"}, {"q": "В каких границах нижние слои образа общие между контейнерами?", "a": "Только внутри одного локального store на одном узле и только при драйвере с общей базой вроде overlay.", "deck": "linux-06-hranenie-obrazov"}, {"q": "Что происходит с существующим файлом из нижнего слоя при первой записи в него на overlay?", "a": "Он целиком копируется в верхний слой (copy-up), нижний не меняется — поэтому правка большого файла стоит его полного размера, а не изменённых байтов.", "deck": "linux-06-hranenie-obrazov"}], quiz: [
+  { q: 'Какую именно проблему решает ленивая загрузка (eStargz, Nydus, SOCI)?',
+    ok: 'Время первого холодного старта тяжёлого образа на пустом узле',
+    no: ['Дублирование слоёв на vfs', 'Копирование большого файла при copy-up', 'Раздельные store у внутреннего dockerd'],
+    ex: 'Ленивая загрузка позволяет стартовать контейнер без полного pull, подтягивая только реально читаемые файлы — это ось доставки.' },
+  { q: 'Общий store на overlay уже настроен. Почему первый запуск нового 15-гигабайтного образа на холодном узле всё равно долгий?',
+    ok: 'Store этого узла пуст, и обычный pull качает и распаковывает весь образ до старта',
+    no: ['overlay работает медленнее vfs на первом запуске', 'Общий store работает только с ленивой загрузкой', 'Манифест образа слишком большой'],
+    ex: 'Общая база экономит повторные запуски на прогретом узле. На холодном узле узкое место — доставка всего образа заранее.' },
+  { q: 'Чем в containerd на практике реализуется ленивая загрузка образов?',
+    ok: 'Удалёнными снапшоттерами (remote snapshotters) вроде eStargz, Nydus или SOCI',
+    no: ['Драйвером vfs', 'Монтированием tmpfs на /var/lib/docker', 'Отключением copy-up в overlay'],
+    ex: 'Remote snapshotters монтируют образ по индексу и подтягивают файлы из реестра по запросу.' },
+  { q: 'Контейнер на overlay правит 1 КБ в файле 3 ГБ из нижнего слоя — диск растёт на 3 ГБ. Какая это ось?',
+    ok: 'Изменения (copy-up копирует файл целиком в upper)',
+    no: ['Доставка (нужна ленивая загрузка)', 'База (нужен общий store)', 'Реестр (сломана дедупликация)'],
+    ex: 'Это стоимость изменений на overlay: copy-up работает на уровне целого файла, а не байтов.' },
+  { q: '10 запусков одного образа 3 ГБ на одном узле заняли 30 ГБ и каждый делал pull. С чего начать?',
+    ok: 'Проверить границу store (убрать раздельный dockerd), а не внедрять ленивую загрузку',
+    no: ['Сразу пересобрать образы под Nydus', 'Переключиться на vfs', 'Смонтировать tmpfs в каждый контейнер'],
+    ex: 'Сначала закрывают более простую сломанную ось — общую базу в одном store узла; на прогретом узле повторные запуски станут почти бесплатными.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>
