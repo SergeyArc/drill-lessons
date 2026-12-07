@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="ru">
+<title>Namespaces и видимость</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Изоляция песочницы · урок 1 из 5</div>
+  <h1>Namespaces и видимость</h1>
+  <div class="meta">Что именно прячет ядро от процесса в песочнице, кто удерживает namespace и как проверить, что изоляция не течёт · ~10 минут</div>
+  <div class="scope">
+    <p><b>Сценарий серии.</b> На одном Linux-хосте запускается песочница с недоверенным кодом. Атакующий находится внутри по построению: он может выполнить любую команду в свой первый шаг. В этом уроке разбираем первый слой защиты — <b>namespaces</b>: то, что ограничивает <i>видимость</i> системных ресурсов.</p>
+    <p><b>Границы примера.</b> Классический контейнер на ядре Linux (уровень примитивов ядра). Права операций (<code>capabilities</code>), фильтр вызовов (<code>seccomp</code>), лимиты ресурсов (<code>cgroups</code>) и граница рантаймов — в следующих уроках серии.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-what">1. Что изолируют</a><a href="#s-diff">2. Важные различия</a><a href="#s-life">3. Жизнь и проверка</a><a href="#s-cards">4. Карточки</a><a href="#s-quiz">5. Квиз</a><a href="#s-session">6. Самопроверка</a>
+  </nav>
+</header>
+
+<section id="s-what">
+<h2>1. Что такое namespace и почему их несколько</h2>
+<p><b>Смысл.</b> <code>namespace</code> — это механизм ядра Linux, который даёт процессу собственный, изолированный вид на <b>один</b> системный ресурс. Для процесса внутри песочницы остальных объектов хоста просто не существует.</p>
+<p>Изоляция намеренно разбита на независимые namespaces, а не сделана одним переключателем «изолировать всё». Так среде можно отдать ровно нужную комбинацию: например, два контейнера в одном Pod делят <code>network</code> namespace (один IP и <code>localhost</code>), но имеют разные <code>mount</code> namespaces (разные файловые системы).</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Namespace</th><th>Что изолирует</th><th>Что видит процесс внутри</th><th>Что сломается, если оставить общим с хостом</th></tr></thead>
+<tbody>
+<tr><td><code>mount</code></td><td>Карту файловой системы (точки монтирования)</td><td>Только своё корневое дерево; файлов хоста нет</td><td>Видны каталоги и секреты хоста на диске</td></tr>
+<tr><td><code>PID</code></td><td>Дерево процессов</td><td>Свою нумерацию от <code>PID 1</code>; процессы хоста не видны</td><td>Видны процессы хоста и соседей; при наличии прав их можно убить или прочитать память</td></tr>
+<tr><td><code>network</code></td><td>Сетевой стек (интерфейсы, IP, маршруты, netfilter)</td><td>Свой <code>lo</code> и выданные интерфейсы (<code>veth</code>)</td><td>Доступ ко всем интерфейсам хоста, локальным портам (<code>127.0.0.1</code>) и трафику хоста</td></tr>
+<tr><td><code>user</code></td><td>Соответствие UID/GID внутри и снаружи</td><td>Может считать себя <code>UID 0</code> (<code>root</code>)</td><td><code>root</code> внутри совпадает с реальным <code>root</code> на хосте (UID 0 = UID 0)</td></tr>
+<tr><td><code>IPC</code></td><td>Общую память и очереди сообщений System V / POSIX</td><td>Только свои объекты IPC</td><td>Может читать или портить разделяемую память процессов хоста</td></tr>
+</tbody></table></div>
+
+<p><b>Наследование.</b> Обычный запуск дочернего процесса (<code>fork</code>/<code>exec</code>) изоляции не создаёт: ребёнок наследует все namespaces родителя. Новый namespace появляется только по явному запросу к ядру (например, при старте контейнера рантаймом или командой <code>unshare</code>).</p>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Зачем в Linux сделали отдельные namespaces для сети, процессов и файловой системы вместо одного флага «запустить в песочнице»?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Чтобы комбинировать изоляцию гибко: отдавать среде ровно те границы, которые нужны, и при необходимости делить один ресурс (например, общий network namespace между двумя контейнерами одного Pod), сохраняя изоляцию остальных.</div>
+</div>
+</section>
+
+<section id="s-diff">
+<h2>2. Четыре частые путаницы</h2>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">mount namespace ≠ права доступа</div>
+    <p>Когда файл закрыт правами (<code>chmod</code>), он <b>существует</b> — ядро отвечает <code>Permission denied</code>, подтверждая его наличие. В <code>mount</code> namespace скрытого пути <b>нет вообще</b> (<code>No such file</code>). Но если путь всё-таки смонтирован внутрь, <code>mount</code> namespace его не защищает: процесс читает его как обычный файл.</p>
+  </div>
+  <div class="pair">
+    <div class="label">PID namespace асимметричен</div>
+    <p>Хост (родительский <code>PID</code> namespace) видит все процессы внутри песочницы под их хостовыми PID. Песочница не видит процессы хоста вообще — утилита <code>ps</code> читает <code>/proc</code>, а ядро показывает там только процессы текущего <code>PID</code> namespace. Поэтому изнутри нельзя ни убить, ни отследить процесс снаружи.</p>
+  </div>
+  <div class="pair">
+    <div class="label">PID 1 в песочнице ≠ обычный скрипт</div>
+    <p>У первого процесса в <code>PID</code> namespace есть обязанность: подбирать осиротевшие дочерние процессы (reaping). Обычный shell-скрипт этого не делает — завершённые процессы копятся в состоянии зомби и держат слоты PID. Для роли <code>PID 1</code> ставят лёгкий init (например, <code>tini</code> или <code>dumb-init</code>).</p>
+  </div>
+  <div class="pair">
+    <div class="label">user namespace: «root внутри» ≠ «root на хосте»</div>
+    <p><code>user</code> namespace задаёт таблицу отображения: например, <code>UID 0</code> внутри песочницы отображается в <code>UID 100000</code> на хосте. Приложение внутри может ставить пакеты как <code>root</code>, но если оно пробьёт границу песочницы, на хосте окажется обычным непривилегированным пользователем.</p>
+  </div>
+</div>
+
+<div class="key">
+  <p><b>Namespaces ≠ cgroups.</b> Namespaces отвечают на вопрос <i>«что процесс видит»</i>. Сколько CPU, памяти и процессов ему можно съесть — это уже <code>cgroups</code> (урок 3). Процесс в идеально настроенных namespaces без лимитов <code>cgroups</code> всё равно может уронить хост, съев всю RAM.</p>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему для песочницы с недоверенным кодом «файла нет в mount namespace» надёжнее, чем «файл виден, но закрыт правами доступа»?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Отказ по правам (Permission denied) подтверждает само существование файла — это разведданные для того, кто внутри, и при ошибке в правах или повышении привилегий файл станет доступен. В mount namespace пути просто не существует в дереве процесса.</div>
+</div>
+</section>
+
+<section id="s-life">
+<h2>3. Кто удерживает namespace и как проверить изоляцию</h2>
+<p><b>Время жизни.</b> Namespace живёт, пока на него есть хотя бы одна ссылка в ядре. Чаще всего его держат живые процессы внутри. Но не только они: namespace продолжает существовать, если его удерживает <b>открытый файловый дескриптор</b> или <b>bind mount</b> (так, например, <code>ip netns add</code> держит пустой <code>network</code> namespace без единого процесса через файл в <code>/var/run/netns/</code>).</p>
+<p><b>Держатель namespace ≠ PID 1.</b> В Kubernetes общий <code>network</code> namespace Pod удерживает специальный лёгкий контейнер-держатель (<code>pause</code>), а рабочие контейнеры подключаются к нему. Если рабочий контейнер перезапустится, сетевой стек Pod не исчезнет.</p>
+
+<pre class="tree">Как проверить изоляцию на практике (не по конфигу, а по ядру):
+
+1. /proc/&lt;pid&gt;/ns/  — ссылки вида net:[4026532198], pid:[4026532195]
+   Если идентификатор совпадает с /proc/1/ns/ хоста — namespace ОБЩИЙ с хостом!
+
+2. Изнутри песочницы:
+   • ps aux          → PID 1 — свой процесс, а не systemd/init хоста
+   • ip a / ping     → нет лишних интерфейсов хоста; нет выхода в сеть, если она запрещена
+   • ls /            → только ожидаемое дерево ФС, нет каталогов хоста
+
+3. После остановки (teardown):
+   • число namespaces на хосте совпадает с числом живых сред (нет «осиротевших»)</pre>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">В манифесте контейнера написано, что он изолирован. Как по факту проверить на хосте, что его PID и network namespaces действительно отдельные, а не общие с хостом?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Сравнить идентификаторы ссылок в /proc/&lt;pid&gt;/ns/ (pid, net и др.) с аналогичными ссылками у процесса хоста (например, /proc/1/ns/). Если номера различаются — namespaces отдельные; если совпадают — процесс делит namespace с хостом.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>4. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>5. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>6. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Без схемы: что изолируют <code>mount</code>, <code>PID</code>, <code>network</code> и <code>user</code> namespaces, и какая дыра открывается, если оставить <code>PID</code> namespace общим с хостом?</li>
+  <li>Различение: чем «файл скрыт в <code>mount</code> namespace» отличается от «файл закрыт правами доступа», и защищает ли <code>mount</code> namespace файл, который всё-таки примонтирован в песочницу?</li>
+  <li>Проверка: все процессы внутри <code>network</code> namespace завершились, но на хосте он всё равно остался висеть. Почему такое возможно и как на практике проверить, что уборка namespaces после прогонов не течёт?</li>
+</ul>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://man7.org/linux/man-pages/man7/namespaces.7.html">namespaces(7)</a> — обзор всех типов namespaces, <code>/proc/pid/ns</code> и правила времени жизни (процессы, файловые дескрипторы, bind mounts).</li>
+  <li><a href="https://man7.org/linux/man-pages/man7/pid_namespaces.7.html">pid_namespaces(7)</a> — асимметричная видимость и роль <code>PID 1</code> (reaping зомби).</li>
+  <li><a href="https://man7.org/linux/man-pages/man7/user_namespaces.7.html">user_namespaces(7)</a> — отображение UID/GID между пространством имён и хостом.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-12-07-linux-namespaces', cards: [{"q": "Что такое namespace в Linux?", "a": "Механизм ядра, который даёт процессу изолированный вид на один системный ресурс.", "deck": "linux-01-namespaces"}, {"q": "Почему изоляция разбита на несколько независимых namespaces, а не сделана одним переключателем?", "a": "Каждый namespace включается отдельно, и среде дают ровно те, что нужны, не отбирая остального.", "deck": "linux-01-namespaces"}, {"q": "Что изолирует mount namespace?", "a": "Карту файловой системы: какие пути для процесса существуют, а каких нет.", "deck": "linux-01-namespaces"}, {"q": "Что изолирует PID namespace?", "a": "Дерево процессов: внутри своя нумерация и свой PID 1.", "deck": "linux-01-namespaces"}, {"q": "Что изолирует user namespace?", "a": "Соответствие идентификаторов пользователя внутри и снаружи.", "deck": "linux-01-namespaces"}, {"q": "Чем видимость в mount namespace отличается от прав доступа?", "a": "Скрытый путь для процесса не существует, а закрытый правами существует и об этом сообщает.", "deck": "linux-01-namespaces"}, {"q": "Почему видимость процессов в PID namespace асимметрична?", "a": "Родительский PID namespace видит дочерний целиком, дочерний родительский не видит вообще.", "deck": "linux-01-namespaces"}, {"q": "Почему обычный скрипт нельзя делать PID 1 в PID namespace?", "a": "PID 1 обязан подбирать осиротевшие процессы, иначе они копятся зомби и держат номера.", "deck": "linux-01-namespaces"}, {"q": "Что даёт user namespace среде, где процесс работает от root?", "a": "root внутри отображается в непривилегированного пользователя хоста, поэтому при выходе из среды у процесса нет прав root на хосте.", "deck": "linux-01-namespaces"}, {"q": "Чем на практике проверяют, в каких namespaces реально работает процесс?", "a": "Ссылками в /proc/<pid>/ns — у изолированного процесса они отличаются от хостовых.", "deck": "linux-01-namespaces"}], quiz: [
+  { q: 'Чем видимость в mount namespace отличается от прав доступа (chmod)?',
+    ok: 'Скрытый путь для процесса не существует, а закрытый правами существует и отвечает отказом',
+    no: ['mount namespace шифрует файлы от чтения', 'Права доступа работают только внутри user namespace', 'mount namespace автоматически запрещает запись в смонтированные каталоги'],
+    ex: 'Отказ по правам подтверждает наличие файла; в mount namespace пути просто нет в дереве процесса.' },
+  { q: 'Контейнер запущен с общим PID namespace хоста. Что увидит процесс внутри по команде ps?',
+    ok: 'Все процессы хоста и соседних контейнеров',
+    no: ['Только свой PID 1, потому что это всё равно контейнер', 'Ничего — /proc внутри контейнера пуст', 'Только процессы того же пользователя'],
+    ex: 'ps читает /proc, а ядро показывает там все процессы текущего PID namespace — если он общий с хостом, видны процессы хоста.' },
+  { q: 'Зачем нужен user namespace, если приложение внутри песочницы требует запуска от root?',
+    ok: 'Отобразить root внутри (UID 0) в непривилегированного пользователя на хосте',
+    no: ['Скрыть файлы хоста из дерева файловой системы', 'Ограничить потребление CPU и памяти процессом', 'Запретить процессу делать системные вызовы ядра'],
+    ex: 'user namespace разводит UID внутри и снаружи: при побеге процесс не получит реальных прав root на хосте.' },
+  { q: 'Почему network namespace может продолжать существовать, даже если внутри не осталось ни одного процесса?',
+    ok: 'Его удерживает открытый файловый дескриптор или bind mount (например, /var/run/netns/...)',
+    no: ['Network namespace никогда не удаляется до перезагрузки хоста', 'Его всегда держит PID 1 хоста', 'Ядро удаляет namespace только по крону'],
+    ex: 'Namespace живёт, пока есть хотя бы одна ссылка: процесс, открытый fd или bind mount.' },
+  { q: 'Как на хосте проверить, что процесс песочницы действительно работает в отдельных namespaces?',
+    ok: 'Сравнить идентификаторы ссылок в /proc/<pid>/ns/ с хостовыми (/proc/1/ns/)',
+    no: ['Прочитать Dockerfile образа', 'Проверить, что процесс запущен не от root', 'Посмотреть имя хоста в /etc/hostname'],
+    ex: 'Конфиг — это намерение, а фактическую изоляцию ядро показывает в /proc/<pid>/ns/.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>

@@ -10,6 +10,8 @@ a.l:hover{border-color:var(--accent)}a.l b{color:var(--accent)}a.l span{display:
 </style></head>
 <body><h1>Уроки</h1>
 <p><a href="decks/index.html">Все колоды карточек</a></p>
+<h2>Изоляция песочницы и пути побега</h2>
+<a class="l" href="2026-12-07-linux-namespaces.html"><b>1. Namespaces и видимость</b><span>Что прячут mount/PID/network/user/IPC namespaces, видимость против прав доступа, кто удерживает namespace и как проверить через /proc/&lt;pid&gt;/ns.</span></a>
 <h2>Хранение образов и ФС контейнера</h2>
 <a class="l" href="2026-11-16-linux-obrazy-store.html"><b>1. Из чего образ и где лежит</b><span>Образ = слои-архивы + манифест; реестр — склад, store — распакованная копия на узле; почему два разных образа почти не делят место.</span></a>
 <a class="l" href="2026-11-16-linux-vfs-overlay.html"><b>2. Как слои становятся файловой системой</b><span>vfs копирует всё дерево в каждый слой (диск растёт кратно), overlay делит нижние слои и пишет в тонкий верхний; copy-up копирует файл целиком.</span></a>
