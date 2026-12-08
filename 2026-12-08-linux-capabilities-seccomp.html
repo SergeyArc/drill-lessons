@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="ru">
+<title>Capabilities, seccomp и no_new_privs</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Изоляция песочницы · урок 2 из 5</div>
+  <h1>Capabilities, seccomp и no_new_privs</h1>
+  <div class="meta">Права операций против фильтра системных вызовов, как setuid обходит снятие прав и как проверить, что ограничения реально работают · ~10 минут</div>
+  <div class="scope">
+    <p><b>Сценарий серии.</b> В уроке 1 мы спрятали от процесса ресурсы хоста через <code>namespaces</code>. Но процесс внутри песочницы всё равно делает системные вызовы в общее ядро Linux. В этом уроке разбираем три механизма, которые режут <b>права и поверхность вызовов</b>: <code>capabilities</code>, <code>seccomp</code> и <code>no_new_privs</code>.</p>
+    <p><b>Границы примера.</b> Механизмы ядра Linux и их проверка через <code>/proc/&lt;pid&gt;/status</code> и контрольные пробы. Писать JSON-профили <code>seccomp</code> вручную или учить список из 40+ capabilities не нужно — важно понимать, что закрывает каждый слой и где типичные дыры.</p>
+    <p><b>Перед уроком:</b> <a href="2026-12-07-linux-namespaces.html">урок 1 (Namespaces и видимость)</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-caps">1. Capabilities</a><a href="#s-seccomp">2. seccomp</a><a href="#s-nnp">3. setuid и no_new_privs</a><a href="#s-check">4. Проверка</a><a href="#s-cards">5. Карточки</a><a href="#s-quiz">6. Квиз</a><a href="#s-session">7. Самопроверка</a>
+  </nav>
+</header>
+
+<section id="s-caps">
+<h2>1. Capabilities: разрезанный root</h2>
+<p><b>Смысл.</b> В старом Linux была грубая бинарная модель: либо обычный пользователь, либо всемогущий <code>root</code>. <code>capabilities</code> разрезают привилегии <code>root</code> на ~40 отдельных прав, которые можно выдавать и отбирать по одному.</p>
+<p><b>Главное для песочницы:</b> процесс с пустым набором capabilities (<code>drop ALL</code>) лишён всех привилегированных операций ядра — монтирования, настройки сети, загрузки модулей — <b>даже если он работает от UID 0 (root)</b>. При этом запускать обычные программы (<code>python</code>, <code>gcc</code>, <code>git</code>) ему ничего не мешает: запуск программы не является привилегированной операцией.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Опасное право</th><th>Что разрешает</th><th>Чем опасно в песочнице</th></tr></thead>
+<tbody>
+<tr><td><code>CAP_SYS_ADMIN</code></td><td>Монтирование ФС, управление namespaces, широкий набор системных операций</td><td>Почти эквивалент полного <code>root</code> на хосте — классический путь побега</td></tr>
+<tr><td><code>CAP_NET_RAW</code></td><td>Открывать сырые (raw) сокеты и собирать пакеты/кадры вручную</td><td>Можно подменять IP/MAC (спуфинг) и атаковать соседей по общему bridge</td></tr>
+<tr><td><code>CAP_SYS_PTRACE</code></td><td>Вызов <code>ptrace</code> — чтение и изменение памяти других процессов</td><td>При общем <code>PID</code> namespace или внутри среды позволяет вытаскивать секреты из памяти соседнего процесса</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Если снять у процесса внутри песочницы все capabilities (drop ALL), сможет ли он запускать компилятор, python и тесты?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Да. Запуск обычных программ, чтение и запись своих файлов не требуют привилегированных операций ядра. Снятие capabilities режет только системные действия вроде монтирования, настройки сети и ptrace.</div>
+</div>
+</section>
+
+<section id="s-seccomp">
+<h2>2. seccomp: фильтр системных вызовов</h2>
+<p><b>Смысл.</b> <code>seccomp</code> — это фильтр системных вызовов (syscalls) на входе в ядро. Когда процесс делает вызов, ядро сначала сверяет его с правилом <code>seccomp</code> — <b>ещё до проверки прав и capabilities</b>. Запрещённый вызов сразу отвергается (обычно ошибкой <code>EPERM</code>) или убивает процесс.</p>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">seccomp ≠ capabilities</div>
+    <p><b>capabilities</b> отвечают на вопрос: <i>«есть ли у процесса право на эту операцию?»</i>.<br>
+    <b>seccomp</b> отвечает на вопрос: <i>«разрешён ли вообще сам этот системный вызов?»</i>.</p>
+  </div>
+  <div class="pair">
+    <div class="label">Что закрывает только seccomp</div>
+    <p>Уязвимости в редких или устаревших системных вызовах ядра (например, <code>io_uring</code>, <code>keyctl</code>, <code>bpf</code>), которые приложению не нужны, но часто используются для эксплуатации багов самого ядра.</p>
+  </div>
+</div>
+
+<div class="key">
+  <p><b>Почему песочницу нельзя построить на одном seccomp.</b> Опасность часто определяется <i>данными и контекстом</i>, а не номером вызова. Чтение секрета — это обычный <code>open</code>/<code>read</code>; утечка в сеть — обычный <code>socket</code>/<code>connect</code>. Запретить эти вызовы в <code>seccomp</code> нельзя — программа просто перестанет работать.</p>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему с помощью seccomp нельзя запретить процессу читать файл с секретом или отправлять данные на внешний сервер?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Потому что seccomp фильтрует по номеру системного вызова (и простым аргументам), а чтение секрета и легальная работа используют одни и те же базовые вызовы (open/read, socket/connect). Их запрет сломает всю работу программы.</div>
+</div>
+</section>
+
+<section id="s-nnp">
+<h2>3. setuid-бинари и флаг no_new_privs</h2>
+<p><b>Что такое setuid-бинарь.</b> Это исполняемый файл со специальным битом прав (<code>setuid</code>): когда его запускает обычный пользователь, процесс на время работы получает права <b>владельца файла</b> (обычно <code>root</code>). Классический пример — <code>passwd</code> или <code>sudo</code>.</p>
+<p><b>В чём дыра.</b> Допустим, процесс в песочнице запущен без привилегий. Но если в образе лежит <code>setuid</code>-бинарь (или файл с прописанными file capabilities), процесс может запустить его через <code>execve</code> и вернуть себе повышенные права внутри среды.</p>
+<p><b>Что делает <code>no_new_privs</code>.</b> Это необратимый флаг процесса в ядре: после включения ни сам процесс, ни его потомки больше <b>не могут получить новые привилегии</b> при запуске программ — биты <code>setuid</code>/<code>setgid</code> и file capabilities просто игнорируются ядром. (В Kubernetes это настройка <code>allowPrivilegeEscalation: false</code>.)</p>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Процесс в песочнице запущен от обычного пользователя с пустым набором capabilities. Зачем ему дополнительно включать no_new_privs?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Чтобы процесс не мог повысить себе права обратно при запуске setuid-бинаря (вроде su/sudo) или файла с file capabilities внутри образа. Флаг no_new_privs заставляет ядро игнорировать такие повышения и наследуется всеми потомками.</div>
+</div>
+</section>
+
+<section id="s-check">
+<h2>4. Как проверить, что ограничения реально действуют</h2>
+<p>Конфиг контейнера — это только намерение. Реальное состояние ядро показывает в файле <code>/proc/&lt;pid&gt;/status</code> работающего процесса:</p>
+
+<pre class="tree">1. /proc/&lt;pid&gt;/status:
+   • CapEff: 0000000000000000  → действующий набор capabilities пуст (всё снято)
+   • Seccomp: 2                → режим фильтрации включён (0 = выключен!)
+   • NoNewPrivs: 1             → повышение привилегий запрещено (0 = разрешено!)
+
+2. Контрольный опыт изнутри песочницы (негативная проба):
+   • попытка запрещённой операции (например, mount или raw-сокет) обязана отказать.
+   Если конфиг «красивый», а операция прошла — защита не применилась.</pre>
+</section>
+
+<section id="s-cards">
+<h2>5. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>6. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>7. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Различение: чем вопрос <code>seccomp</code> отличается от вопроса <code>capabilities</code>, и какой класс атак закрывает только <code>seccomp</code>?</li>
+  <li>Граница: почему нельзя закрыть утечку секретов в сеть с помощью одного <code>seccomp</code>?</li>
+  <li>Ловушка повышения прав: что такое <code>setuid</code>-бинарь, зачем нужен <code>no_new_privs</code>, и в каких трёх полях <code>/proc/&lt;pid&gt;/status</code> проверяют, что capabilities, <code>seccomp</code> и <code>no_new_privs</code> реально включены?</li>
+</ul>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://man7.org/linux/man-pages/man7/capabilities.7.html">capabilities(7)</a> — разбиение привилегий root и поля <code>Cap*</code> в <code>/proc/pid/status</code>.</li>
+  <li><a href="https://man7.org/linux/man-pages/man2/seccomp.2.html">seccomp(2)</a> — фильтрация системных вызовов и поле <code>Seccomp</code>.</li>
+  <li><a href="https://docs.kernel.org/userspace-api/no_new_privs.html">Linux Kernel Docs: No New Privileges Flag</a> — поведение <code>no_new_privs</code> с <code>setuid</code> и наследование потомками.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-12-08-linux-capabilities-seccomp', cards: [{"q": "Что такое capabilities?", "a": "capabilities — разбиение привилегий root на отдельные права, выдаваемые и отзываемые по одному.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Почему процесс с пустым набором capabilities безопаснее обычного пользователя?", "a": "Он лишён привилегированных операций ядра, даже будучи авторизован как root.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Почему снятие capabilities не мешает среде запускать программы?", "a": "Запуск программы не является привилегированной операцией.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Что такое seccomp?", "a": "seccomp — фильтр системных вызовов: ядро сверяется с правилом раньше, чем проверяет права.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Чем вопрос seccomp отличается от вопроса capabilities?", "a": "capabilities — есть ли право на операцию, seccomp — разрешён ли сам вызов.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Какой класс атак закрывает только seccomp?", "a": "Побег через редкие вызовы, приложению не нужные, но пригодные для эксплуатации ядра.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Почему песочницу нельзя построить на одном seccomp?", "a": "Опасность определяется данными и контекстом, а не номером вызова.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Что такое setuid-бинарь?", "a": "Исполняемый файл со специальным битом, который при запуске получает права своего владельца (обычно root), а не того, кто его запустил.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Что делает флаг no_new_privs?", "a": "Запрещает процессу и его потомкам получать новые привилегии при запуске программ, в том числе через setuid-бинари.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Зачем песочнице включать no_new_privs, если capabilities уже сняты?", "a": "Без него процесс может запустить setuid-бинарь и вернуть себе повышенные права внутри среды.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Чем на практике смотрят действующий набор capabilities процесса?", "a": "Полями Cap* в /proc/<pid>/status — там видно, что реально осталось после запуска.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Чем проверяют, что seccomp вообще применён к процессу?", "a": "Полем Seccomp в том же /proc/<pid>/status: в нём отражён режим фильтрации.", "deck": "linux-03-capabilities-i-seccomp"}], quiz: [
+  { q: 'Чем вопрос seccomp отличается от вопроса capabilities?',
+    ok: 'capabilities — есть ли право на операцию, seccomp — разрешён ли сам системный вызов',
+    no: ['seccomp ограничивает память, а capabilities — сеть', 'capabilities работают только для обычных пользователей, а seccomp — для root', 'seccomp проверяется после того, как ядро проверило capabilities'],
+    ex: 'seccomp стоит раньше на входе в ядро и фильтрует сами системные вызовы; capabilities проверяют права на привилегированные операции.' },
+  { q: 'Какой класс атак закрывает именно seccomp, даже если capabilities уже сняты?',
+    ok: 'Эксплуатацию уязвимостей ядра через редкие системные вызовы, не нужные приложению',
+    no: ['Чтение файлов с секретами внутри образа', 'Переполнение памяти процессом (OOM)', 'Подключение к внешнему серверу по HTTP'],
+    ex: 'Редкие syscalls не нужны приложению, но расширяют поверхность атаки на ядро — seccomp отрезает их на входе.' },
+  { q: 'Что делает флаг no_new_privs?',
+    ok: 'Запрещает процессу и его потомкам получать новые привилегии при exec (в том числе через setuid-бинари)',
+    no: ['Снимает все текущие capabilities процесса', 'Запрещает процессу порождать дочерние процессы', 'Скрывает процессы хоста в /proc'],
+    ex: 'no_new_privs блокирует именно повышение прав при запуске программ (setuid/setgid, file capabilities).' },
+  { q: 'В /proc/<pid>/status видно Seccomp: 0 и NoNewPrivs: 0, хотя в конфиге контейнера указаны ограничения. Что это значит?',
+    ok: 'Ограничения фактически не применились к процессу — конфиг разошёлся с реальностью',
+    no: ['Всё в порядке, 0 означает «ошибок нет»', 'seccomp и no_new_privs работают, просто скрыты от /proc', 'Это нормально для процессов, запущенных не от root'],
+    ex: '0 в Seccomp и NoNewPrivs означает, что механизмы выключены. Реальное состояние всегда проверяют в /proc/<pid>/status и пробой.' },
+  { q: 'Почему снятие всех capabilities не мешает песочнице запускать Python, git и тесты?',
+    ok: 'Запуск обычных программ и работа со своими файлами не требуют привилегированных операций ядра',
+    no: ['Python и git имеют встроенные capabilities', 'capabilities действуют только на сетевые команды', 'При пустом наборе capabilities ядро включает режим совместимости'],
+    ex: 'capabilities нужны только для привилегированных системных действий (монтирование, настройка сети, ptrace и т.д.).' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>
