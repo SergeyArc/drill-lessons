@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="ru">
+<title>Cgroups и лимиты: сколько процессу можно</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Изоляция песочницы · урок 3 из 5</div>
+  <h1>Cgroups и лимиты: сколько процессу можно</h1>
+  <div class="meta">Cgroup как счётчик и потолок ресурсов: requests против limits, CPU quota и throttling, memory limit и OOMKilled, pids и уборка · ~15 минут</div>
+  <div class="scope">
+    <p><b>Сценарий серии.</b> В уроке 1 <code>namespaces</code> спрятали от процесса ресурсы хоста, в уроке 2 <code>capabilities</code> и <code>seccomp</code> ограничили права и системные вызовы. Но скрытый ресурс всё равно расходуется: процесс внутри песочницы может занять всё CPU, съесть память или породить лавину процессов. Сегодня — <b>cgroups</b>: механизм ядра, который считает и ограничивает <i>сколько</i> процессу можно.</p>
+    <p><b>Границы примера.</b> Linux Node с <code>cgroup v2</code> (единая иерархия), <code>kubelet</code> + <code>containerd</code>, обычные Pod с контейнерами. Числа (500m, 512Mi, период 100 мс) — условный пример. В <code>cgroup v1</code> пути и имена файлов другие; тюнинг контроллеров <code>io</code>/<code>devices</code>, настройка systemd-слайсов и тюнинг планировщика за границей урока.</p>
+    <p><b>Перед уроком:</b> <a href="2026-12-07-linux-namespaces.html">урок 1 (Namespaces и видимость)</a> и <a href="2026-12-08-linux-capabilities-seccomp.html">урок 2 (Capabilities, seccomp и no_new_privs)</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-who">1. Кто что делает</a><a href="#s-cpu">2. CPU: requests и limit</a><a href="#s-mem">3. Память, OOM и pids</a><a href="#s-check">4. Проверка и поломки</a><a href="#s-cards">5. Карточки</a><a href="#s-quiz">6. Квиз</a><a href="#s-session">7. Самопроверка</a>
+  </nav>
+</header>
+
+<section id="s-who">
+<h2>1. Кто что делает: cgroup считает, namespace прячет</h2>
+<p><b>Смысл.</b> <code>cgroup</code> (control group) — группа процессов, которой ядро считает и ограничивает потребление ресурсов: CPU, памяти, числа процессов. В <code>cgroup v2</code> это каталоги в <code>/sys/fs/cgroup</code>; у каждого каталога есть файлы-контроллеры вроде <code>memory.max</code>, <code>cpu.max</code>, <code>pids.max</code>. Ядро смотрит на эти файлы, когда процессу нужен очередной кусок CPU, страница памяти или новый процесс.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Что</th><th>Исполнитель и где</th><th>Что меняет</th><th>Как проверить</th></tr></thead>
+<tbody>
+<tr><td><b>cgroup на Pod и контейнер</b></td><td><code>kubelet</code> на Node через CRI, дальше <code>containerd</code> и OCI-рантайм (<code>runc</code>)</td><td>создаёт каталоги в <code>/sys/fs/cgroup</code> и переносит туда процессы контейнера</td><td><code>/proc/&lt;pid&gt;/cgroup</code> показывает каталог cgroup процесса</td></tr>
+<tr><td><b>limits</b></td><td><code>kubelet</code> передаёт параметры рантайму; применяет <b>ядро</b> Node</td><td>пишет потолки в файлы cgroup: <code>cpu.max</code>, <code>memory.max</code>, <code>pids.max</code></td><td>фактические значения файлов cgroup процесса, а не строка в манифесте</td></tr>
+<tr><td><b>requests</b></td><td><code>scheduler</code> на уровне control plane; по CPU ещё вес в cgroup</td><td>не потолок: заявка для выбора Node; при конкуренции за CPU — доля пропорционально requests</td><td>события Pod при <code>Pending</code> (<code>Insufficient cpu/memory</code>), статус Pod</td></tr>
+<tr><td><b>факт: throttling, OOM, счёт процессов</b></td><td><b>ядро</b> Node</td><td>считает потребление, тормозит CPU, убивает процессы cgroup по памяти, отказывает в новых процессах</td><td><code>cpu.stat</code>, <code>memory.current</code>, <code>memory.events</code>, статус <code>OOMKilled</code></td></tr>
+</tbody></table></div>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">namespace ≠ cgroup</div>
+    <p><b>namespace</b> отвечает на вопрос <i>«что процесс видит?»</i> — свой вид на процессы, сеть, файлы. <b>cgroup</b> отвечает на вопрос <i>«сколько ему можно?»</i> — CPU, память, число процессов. Процесс в идеально настроенных namespaces без cgroups всё равно может занять всю память Node.</p>
+  </div>
+  <div class="pair">
+    <div class="label">requests ≠ limits</div>
+    <p><b>requests</b> — заявка scheduler'у: сколько нужно, чтобы вообще поставить Pod на Node, и какую долю CPU дать при конкуренции. Потребление оно не ограничивает. <b>limits</b> — жёсткий потолок в cgroup, который применяет ядро; на выбор Node он не влияет.</p>
+  </div>
+  <div class="pair">
+    <div class="label">манифест ≠ фактический лимит</div>
+    <p>API принимает манифест и отвечает «создано», но реальный потолок живёт в файле <code>/sys/fs/cgroup</code> конкретного процесса. Если рантайм или cgroup-драйвер не применил настройку, API об этом не скажет — проверяют ядро.</p>
+  </div>
+</div>
+
+<h3>Пример по шагам: Pod с requests 250m/512Mi и limits 500m/512Mi</h3>
+<ol class="walk">
+  <li><span>Манифест Pod создан: контейнер просит <code>250m</code> CPU и <code>512Mi</code> памяти, потолок <code>500m</code> и <code>512Mi</code>.<span class="who">кто: kube-apiserver · где: control plane · меняет: только запись в API</span></span></li>
+  <li><span>Scheduler смотрит свободные <b>requests</b> на Node: видит 4 CPU и 8Gi свободными, заявка проходит, выбирает Node 1.<span class="who">кто решает: scheduler по requests · limits здесь не участвуют</span></span></li>
+  <li><span>Kubelet на Node 1 просит <code>containerd</code> поднять контейнер; рантайм создаёт cgroup Pod и вложенную cgroup контейнера, кладёт туда процессы.<span class="who">кто: kubelet → containerd → runc · где: Node 1 · меняет: каталоги cgroup</span></span></li>
+  <li><span>Рантайм записывает потолки в файлы cgroup: <code>cpu.max</code> = 500m, <code>memory.max</code> = 512Mi, <code>pids.max</code> = 200.<span class="who">кто: рантайм по параметрам kubelet · меняет: файлы cgroup</span></span></li>
+  <li><span>Под нагрузкой решает уже только ядро: всплеск CPU выбирает квоту и замирает до конца периода; память сверх <code>memory.max</code> — OOM kill; процессы сверх <code>pids.max</code> — отказ <code>fork</code>.<span class="who">кто решает: ядро Node · kubelet в этот момент не участвует</span></span></li>
+  <li><span>Проверка идёт по ядру, а не по манифесту: <code>/proc/&lt;pid&gt;/cgroup</code> → найти каталог в <code>/sys/fs/cgroup</code> → прочитать <code>memory.max</code>, <code>cpu.max</code>, <code>pids.max</code>; там же счётчики.</span></li>
+</ol>
+
+<div class="scheme">
+<svg viewBox="0 0 720 258" role="img" aria-label="Путь от манифеста Pod к scheduler, cgroup и ядру Node">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7a8494"/></marker></defs>
+  <rect x="10" y="24" width="135" height="58" rx="8" class="node"/>
+  <text x="77" y="47" text-anchor="middle">Манифест Pod</text>
+  <text x="77" y="65" text-anchor="middle" class="lbl">requests / limits</text>
+  <line x1="148" y1="53" x2="180" y2="53" class="wire" marker-end="url(#arr)"/>
+  <rect x="184" y="24" width="160" height="58" rx="8" class="box"/>
+  <text x="264" y="47" text-anchor="middle">scheduler</text>
+  <text x="264" y="65" text-anchor="middle" class="lbl">по requests</text>
+  <line x1="347" y1="53" x2="380" y2="53" class="wire" marker-end="url(#arr)"/>
+  <rect x="386" y="8" width="326" height="242" rx="12" class="node"/>
+  <text x="402" y="30" class="lbl">Node 1 · cgroup v2 + ядро</text>
+  <rect x="402" y="40" width="136" height="40" rx="6" class="box"/>
+  <text x="470" y="65" text-anchor="middle">kubelet</text>
+  <line x1="540" y1="60" x2="572" y2="60" class="wire" marker-end="url(#arr)"/>
+  <rect x="576" y="40" width="122" height="40" rx="6" class="box"/>
+  <text x="637" y="65" text-anchor="middle" style="font-size:11px">containerd → runc</text>
+  <line x1="637" y1="82" x2="637" y2="100" class="wire" marker-end="url(#arr)"/>
+  <rect x="402" y="100" width="296" height="94" rx="8" class="pod"/>
+  <text x="416" y="120" style="font-size:11px">cgroup Pod → cgroup container</text>
+  <text x="416" y="138" style="font-size:11px">cpu.max 500m · memory.max 512Mi</text>
+  <text x="416" y="156" style="font-size:11px">pids.max 200</text>
+  <text x="416" y="176" class="lbl">ядро: throttle · OOM kill · отказ fork</text>
+  <line x1="550" y1="194" x2="550" y2="208" class="wire" marker-end="url(#arr)"/>
+  <rect x="402" y="212" width="296" height="34" rx="6" class="box"/>
+  <text x="550" y="234" text-anchor="middle">процессы контейнера</text>
+</svg>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Чем cgroup отличается от namespace по вопросу, на который он отвечает? Что случится с процессом в собственном network namespace, но без cgroups?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Namespace ограничивает, что процесс видит; cgroup — сколько он может потребить. Процесс в своём network namespace всё равно расходует общее CPU, память и дисковые операции хоста: он может занять всю память или процессор и уронить соседей и Node.</div>
+</div>
+</section>
+
+<section id="s-cpu">
+<h2>2. CPU: requests — заявка, limit — потолок и throttling</h2>
+<p><b>Единицы.</b> CPU в Kubernetes задают в тысячных долях ядра (millicores): <code>1000m</code> — одно ядро, <code>500m</code> — половина, <code>250m</code> — четверть.</p>
+<p><b>requests по CPU.</b> Scheduler ставит Pod только на Node, где свободна заявка по requests. Когда Node загружен, CPU делится между контейнерами пропорционально их requests: это гарантированная доля при конкуренции, а не потолок. Если Node простаивает, контейнер может получить больше своих requests — вплоть до limit или без ограничения, если limit не задан.</p>
+<p><b>limits по CPU.</b> Ядро ограничивает процессорное время квотой за короткий период (по умолчанию — 100 мс). Контейнер с limit <code>500m</code> получает <code>50 мс</code> CPU за каждые <code>100 мс</code>. Если потоков хватает, чтобы выбрать квоту, они делают это за первые миллисекунды периода, а остаток периода контейнер стоит — это <b>throttling</b>. Поэтому средняя загрузка может быть ниже лимита, а сборка или запрос всё равно тормозят рывками.</p>
+
+<pre class="tree">Пример: limit 500m = 50 мс CPU на период 100 мс, 8 потоков на 8 ядрах
+  первые ~6 мс: 8 потоков вместе выбирают 50 мс CPU
+  оставшиеся ~94 мс: контейнер throttled, ждёт новый период
+  средняя загрузка 50% — но задержки идут рывками</pre>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">CPU limit не убивает</div>
+    <p>Превышение CPU limit не убивает контейнер: CPU — делимый ресурс, ядро может просто притормозить процесс до следующего периода. Превышение памяти убивает: занятую память нельзя отобрать так же, как квоту времени.</p>
+  </div>
+  <div class="pair">
+    <div class="label">Признак слишком низкого limit</div>
+    <p>Растёт счётчик throttling контейнера (<code>nr_throttled</code>, <code>throttled_usec</code> в <code>cpu.stat</code>) при невысокой загрузке Node. На практике это видно как всплески задержек при многопоточной работе.</p>
+  </div>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Node загружен на 10%, у контейнера CPU limit 500m, многопоточная сборка тормозит рывками. Почему limit сработал при простое Node и какой файл cgroup подтвердит причину?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Limit — это квота 50 мс CPU на каждый период 100 мс. Многопоточный всплеск выбирает её в начале периода и до конца периода контейнер притормаживается, хотя Node в целом свободна. Подтверждение — растущий счётчик throttling в cpu.stat cgroup контейнера (nr_throttled / throttled_usec).</div>
+</div>
+</section>
+
+<section id="s-mem">
+<h2>3. Память, OOMKilled, pids и чего cgroups не закрывают</h2>
+<p><b>Memory limit — жёсткий потолок.</b> Память нельзя притормозить, как CPU: если процесс занял больше своего <code>memory.max</code>, освободить её можно только вернуть страницы или убить процесс. Ядро запускает OOM killer и убивает процессы этой cgroup; контейнер получает статус <code>OOMKilled</code>. Это может случиться, даже если на Node в целом памяти ещё полно — лимит принадлежит cgroup, а не Node.</p>
+<p><b>Memory requests.</b> Используются для размещения Pod на Node и для порядка вытеснения: при нехватке памяти на Node первыми убивают тех, кто вышел за свою заявку. Поэтому память в requests и limits часто ставят одинаковой: заявка резервирует столько, сколько реально нужно, чтобы процесс не оказался первым кандидатом на вытеснение.</p>
+<p><b>Pod без requests.</b> Scheduler считает его заявку нулевой, ставит куда угодно, а при нехватке ресурсов такой Pod выселяют первым. (Оговорка: если в манифесте задан только <code>limit</code> без <code>requests</code>, Kubernetes обычно подставляет значение лимита как request; речь о Pod, где не задано ни то, ни другое.)</p>
+<p><b>Переподписка (overcommit).</b> Сумма limits на Node может быть больше её реальных ресурсов. Это работает, пока все контейнеры не пришли за ресурсами одновременно; на пике начинаются throttling по CPU и OOMKilled по памяти. Сам факт, что все Pod в статусе Running, ничего не гарантирует.</p>
+<p><b>pids limit.</b> Контроллер <code>pids</code> ограничивает число процессов (и потоков) в cgroup файлом <code>pids.max</code>. Лавинное порождение процессов (fork bomb) упирается в лимит: новые <code>fork</code> начинают отказывать, не утягивая за собой хост. <code>PID namespace</code> здесь не помогает: он только скрывает процессы от взгляда, но не считает их и не останавливает размножение.</p>
+
+<div class="key">
+  <p><b>Чего cgroup-лимиты не закрывают.</b> Доступ к файлам, сети и данным: процесс под лимитами по-прежнему читает доступные файлы и пользуется сетью. Заполнение диска тоже не закрывается CPU/memory/pids-лимитами — место ограничивается размером тома или квотой (контроллер <code>io</code> ограничивает скорость операций, а не объём).</p>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему превышение memory limit убивает контейнер, а превышение CPU limit только притормаживает? Почему PID namespace не спасает от fork bomb?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>CPU — делимый ресурс: квоту времени можно приостановить, поэтому ядро тормозит процесс (throttling). Занятую память нельзя отобрать так же просто — при превышении лимита ядро убивает процессы cgroup (OOM kill, статус OOMKilled). PID namespace меняет только видимость процессов внутри, но не считает их; число процессов ограничивает pids.max в cgroup.</div>
+</div>
+</section>
+
+<section id="s-check">
+<h2>4. Как проверить и где молча ломается</h2>
+<p><b>Проверка по ядру, а не по манифесту.</b> У работающего процесса смотрят его cgroup, затем файлы-контроллеры и счётчики:</p>
+
+<pre class="tree">1. Найти cgroup процесса:
+   /proc/&lt;pid&gt;/cgroup  → путь внутри /sys/fs/cgroup
+
+2. Фактические потолки:
+   /sys/fs/cgroup/&lt;path&gt;/cpu.max      → квота и период (500m = 50000 100000)
+   /sys/fs/cgroup/&lt;path&gt;/memory.max   → потолок памяти в байтах
+   /sys/fs/cgroup/&lt;path&gt;/pids.max
+
+3. Что реально происходит:
+   cpu.stat       → nr_throttled / throttled_usec (сработал CPU limit)
+   memory.current → сколько памяти занято сейчас
+   memory.events  → oom_kill (сколько раз убивали cgroup)
+
+4. Контрольная проба:
+   memory limit проверяют управляемым ростом потребления
+   и смотрят, что OOM kill пришёлся на процессы среды, а не на соседей</pre>
+
+<p><b>Уборка.</b> После краха управляющего процесса cgroup не исчезает: осиротевшие процессы продолжают жить под теми же лимитами и потреблять ресурсы. Признак неотработанной уборки — оставшиеся cgroups с живыми процессами после остановки песочницы; проверяют по каталогам в <code>/sys/fs/cgroup</code> и списку процессов.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Что видно в API / манифесте</th><th>Что на самом деле</th></tr></thead>
+<tbody>
+<tr><td>В манифесте указаны <code>limits</code>, Pod в статусе <code>Running</code></td><td>Фактические файлы cgroup могут не совпасть с манифестом, если настройка не применилась. Проверяют <code>memory.max</code>/<code>cpu.max</code> процесса, а не только <code>kubectl describe</code>.</td></tr>
+<tr><td>Pod в <code>Pending</code>, хотя средняя загрузка Node невысокая</td><td>Scheduler смотрит свободные <b>requests</b>, а не среднюю загрузку. Причина в событиях Pod: <code>Insufficient cpu/memory</code>.</td></tr>
+<tr><td>Node простаивает, контейнер тормозит рывками</td><td>Сработал <code>cpu.max</code>: квота на период выбрана, контейнер throttled. Смотреть <code>cpu.stat</code>.</td></tr>
+<tr><td>Все Pod <code>Running</code>, а сумма limits на Node больше её ресурсов</td><td>Переподписка: до одновременного пика всё работает, на пике — throttling и <code>OOMKilled</code>.</td></tr>
+<tr><td>Песочница остановлена</td><td>Осиротевшие процессы в cgroup могут продолжать жить и есть ресурсы; проверять уборку.</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">В манифесте указан memory limit 512Mi, Pod в статусе Running. Как убедиться, что лимит реально применён к процессу, а не только записан в API? Назови цепочку проверок.</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Найти PID процесса контейнера, по /proc/&lt;pid&gt;/cgroup определить каталог его cgroup в /sys/fs/cgroup и прочитать memory.max — там должен быть фактический потолок. Дополнительно смотрят memory.current и memory.events (oom_kill); для проверки, что лимит срабатывает, — управляемый рост потребления на стенде и контроль, что OOM kill пришёлся именно на процессы среды.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>5. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>6. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>7. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Разогрев по прошлому уроку: процесс внутри песочницы запущен от <code>UID 0</code>, но все capabilities сняты. Сможет ли он смонтировать файловую систему или поднять сетевой интерфейс и сможет ли запускать обычные программы?</li>
+  <li>Проведи цепочку без схемы: Pod с requests 250m/512Mi и limits 500m/512Mi создан. Кто и где решает на каждом шаге — API, scheduler, kubelet/containerd, ядро? Где рождается requests и где применяется limit?</li>
+  <li>Случай: Node загружен на 15%, Pod в Running, многопоточная сборка идёт рывками, а при росте памяти до 700Mi при лимите 512Mi контейнер получает OOMKilled. Каких двух разных механизмов это проявление и какие файлы cgroup это подтвердят?</li>
+  <li>Проектирование: несколько песочниц на одном Node. Почему сумма limits может превышать ресурсы Node и какую цену платит платформа на общем пике? Что выбрать для памяти и pids, чтобы соседние песочницы не убили друг друга?</li>
+</ul>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://docs.kernel.org/admin-guide/cgroup-v2.html">Linux Kernel Docs: Control Group v2</a> — иерархия cgroup v2, контроллеры CPU, memory и pids, файлы <code>cpu.max</code>, <code>memory.max</code>, <code>pids.max</code>.</li>
+  <li><a href="https://man7.org/linux/man-pages/man7/cgroups.7.html">cgroups(7)</a> — что такое cgroup, контроллеры и ограничения ресурсов.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Kubernetes: Resource Management for Pods and Containers</a> — requests и limits, millicores, OOM и переподписка.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/pod-qos/">Kubernetes: Pod Quality of Service Classes</a> — как requests и limits влияют на приоритет вытеснения.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-12-16-linux-cgroups-limity', cards: [{"q": "Что такое cgroup?", "a": "cgroup (control group) — механизм ядра, ограничивающий потребление ресурсов группой процессов.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Чем cgroup отличается от namespace по назначению?", "a": "Namespace решает, что процесс видит, cgroup — сколько он может потребить.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Почему namespaces не защищают от захвата ресурсов?", "a": "Скрытый ресурс всё равно расходуется: процесс не видит соседей, но занимает их процессор и память.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Какой класс атак закрывает memory limit в cgroup?", "a": "Бесконтрольный рост потребления: при превышении ядро убивает процессы этой cgroup (OOM kill), а не всю машину.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Какой класс атак закрывает CPU limit в cgroup?", "a": "Бесконечный цикл внутри среды: процесс упирается в потолок и не тормозит соседей.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Какой класс атак закрывает pids limit в cgroup?", "a": "Лавинное порождение процессов (fork bomb): создание новых начинает отказывать на границе.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Почему PID namespace не останавливает лавинное порождение процессов?", "a": "Он скрывает процессы, но не считает их — скрытые размножаются так же.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Чего cgroup-лимиты не закрывают?", "a": "Доступ: процесс под лимитами по-прежнему читает файлы и пользуется сетью.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Почему заполнение диска не закрывается cgroup-лимитами?", "a": "Это другая ось: место ограничивается размером тома, а не потреблением cgroup.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Что происходит с cgroup после краха управляющего процесса?", "a": "Она остаётся, а осиротевшие процессы продолжают жить под теми же лимитами.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Какой признак того, что уборка после остановки среды не отработала?", "a": "Оставшиеся cgroups с живыми процессами, продолжающими потреблять ресурсы.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Чем на практике проверяют фактические лимиты процесса?", "a": "Чтением файлов его cgroup в /sys/fs/cgroup — заявленное при запуске может не примениться.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Чем проверяют, что memory limit действительно срабатывает?", "a": "Управляемым ростом потребления на стенде и проверкой, что OOM kill пришёлся именно на процессы среды.", "deck": "linux-02-cgroups-i-limity"}, {"q": "Что такое requests?", "a": "requests — объём CPU и памяти, который контейнер заявляет как необходимый; scheduler ставит Pod только на Node, где этот объём ещё свободен.", "deck": "k8s-02-resursy"}, {"q": "Что такое limits?", "a": "limits — потолок потребления контейнера, который на Node становится лимитом его cgroup.", "deck": "k8s-02-resursy"}, {"q": "За счёт чего работают limits?", "a": "kubelet создаёт cgroup на Pod и на контейнер и записывает в неё лимиты.", "deck": "k8s-02-resursy"}, {"q": "В каких единицах задают CPU?", "a": "В тысячных долях ядра (millicores): 1000m — одно ядро, 250m — четверть.", "deck": "k8s-02-resursy"}, {"q": "Что дают requests по CPU, когда Node загружен?", "a": "Гарантированную долю: при конкуренции CPU делится между контейнерами пропорционально их requests.", "deck": "k8s-02-resursy"}, {"q": "Что делает limit по CPU?", "a": "Ограничивает процессорное время за короткий период и притормаживает контейнер (throttling), даже если Node простаивает.", "deck": "k8s-02-resursy"}, {"q": "Почему контейнер тормозит из-за CPU limit, хотя средняя загрузка ниже лимита?", "a": "Квота считается за короткие периоды, и многопоточный всплеск выбирает её в начале периода, а остаток периода контейнер стоит.", "deck": "k8s-02-resursy"}, {"q": "По какому признаку видно, что CPU limit стоит слишком низко?", "a": "Растёт счётчик throttling контейнера при невысокой загрузке Node.", "deck": "k8s-02-resursy"}, {"q": "Почему превышение CPU limit не убивает контейнер, а превышение memory limit убивает?", "a": "CPU можно притормозить, а занятую память отобрать нельзя, только убить.", "deck": "k8s-02-resursy"}, {"q": "Что означает OOMKilled?", "a": "OOMKilled — статус контейнера, превысившего memory limit: ядро убило его процессы.", "deck": "k8s-02-resursy"}, {"q": "Почему память в requests и limits часто ставят одинаковой?", "a": "Память нельзя притормозить, и при нехватке на Node первыми убивают тех, кто вышел за свою заявку.", "deck": "k8s-02-resursy"}, {"q": "Что будет с Pod без requests и limits?", "a": "scheduler считает его нулевым, ставит куда угодно, а при нехватке ресурсов его выселяют первым.", "deck": "k8s-02-resursy"}, {"q": "Что значит, что сумма limits на Node больше его ресурсов?", "a": "Node переподписан: это работает, пока все не пришли за ресурсами одновременно, а на пике начинаются throttling и OOMKilled.", "deck": "k8s-02-resursy"}], quiz: [
+  { q: 'Pod прошёл scheduler и запущен на Node. Какое утверждение верно про requests и limits?',
+    ok: 'requests scheduler проверил при размещении и даёт долю CPU при конкуренции; limits записаны в cgroup и применяются ядром',
+    no: ['requests — жёсткий потолок в cgroup, а limits — заявка для scheduler', 'limits выбирает Node при размещении, а requests ядро применяет на пике', 'оба значения пишет scheduler в cgroup Node при привязке Pod'],
+    ex: 'Scheduler смотрит requests при выборе Node; в cgroup ядро применяет limits, а requests по CPU превращаются в долю при конкуренции.' },
+  { q: 'У контейнера CPU limit 500m, 8 потоков, Node загружена на 15%, но многопоточная сборка тормозит рывками. Почему?',
+    ok: 'Квота 50 мс CPU на период 100 мс выбирается рывком, остаток периода контейнер throttled',
+    no: ['Node не хватает CPU — scheduler поставил Pod на загруженную машину', 'memory limit слишком низкий, и ядро постоянно свопится', 'kube-proxy режет соединения, которые открывает сборка'],
+    ex: '500m — это 50 мс CPU на каждые 100 мс. 8 потоков выбирают квоту за первые миллисекунды периода, а потом контейнер ждёт следующий период, хотя Node в целом свободна.' },
+  { q: 'Контейнер получил OOMKilled при memory limit 512Mi, хотя на Node ещё много свободной памяти. Что произошло?',
+    ok: 'Ядро убило процессы cgroup по memory.max: память нельзя притормозить, как CPU',
+    no: ['kubelet выселил Pod из-за нехватки памяти на Node', 'CPU throttling привёл к нехватке памяти в контейнере', 'requests оказался ниже limits, поэтому scheduler убил Pod'],
+    ex: 'OOMKilled при свободной Node — это OOM kill внутри cgroup по memory.max, а не вытеснение Pod из-за давления на Node.' },
+  { q: 'В песочнице свой PID namespace, а pids limit не задан. Что произойдёт при fork bomb?',
+    ok: 'PID namespace только скрывает процессы; число процессов ограничивает pids.max в cgroup, без него лавина утянет хост',
+    no: ['PID namespace не даёт процессам видеть друг друга, поэтому fork bomb остановится', 'CPU limit автоматически остановит fork bomb', 'memory limit cgroup ограничит число процессов, потому что каждый процесс занимает память'],
+    ex: 'PID namespace отвечает за видимость, а не за количество. Нужен pids controller: тогда новые fork начинают отказывать на границе cgroup.' },
+  { q: 'Все Pod на Node в статусе Running, но сумма их limits больше реальных ресурсов Node. Что это значит?',
+    ok: 'Переподписка: пока одновременного пика нет, всё работает; на пике начинаются throttling и OOMKilled',
+    no: ['Scheduler не разместит такие Pod: сумма limits не может превышать ресурсы Node', 'Платформа молча уменьшит limits пропорционально ресурсам Node', 'Ничего не произойдёт: limits — это только поля для отчётности'],
+    ex: 'Scheduler считает requests, а limits могут в сумме превышать Node. Цена переподписки проявляется, когда все контейнеры приходят за ресурсами одновременно.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>
