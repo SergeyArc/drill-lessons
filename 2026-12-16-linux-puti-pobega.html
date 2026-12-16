@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="ru">
+<title>Пути побега и негативные пробы</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Изоляция песочницы · урок 5 из 5 (финал серии)</div>
+  <h1>Пути побега и негативные пробы</h1>
+  <div class="meta">Как изнутри песочницы проверить, что пути побега нет: privileged, сокет рантайма, hostPath, общие namespaces, лишние права, управляющие эндпоинты и чеклист проб · ~15 минут</div>
+  <div class="scope">
+    <p><b>Сценарий серии.</b> Уроки 1–4 разобрали слои защиты: <code>namespaces</code> (что видно), <code>capabilities</code> и <code>seccomp</code> (что разрешено и что вызывается), <code>cgroups</code> (сколько можно) и границу рантайма (чьё ядро). Изоляция — негативное свойство: красивый манифест и зелёный тест не доказывают, что пути наружу нет. В финальном уроке — классы побега, k8s-обвязка вокруг них и <b>негативные пробы изнутри песочницы</b>: проверяем отсутствие пути, а не пишем эксплойты.</p>
+    <p><b>Границы примера.</b> Песочница на Linux-хосте или в k8s Pod (под <code>runc</code>, gVisor или microVM); проверка идёт изнутри песочницы, где агент уже исполняется. Эксплойты и обход защиты не пишем: проба должна показать, что запрещённое действие отсутствует или отвергается. Конкретные команды и флаги не заучиваем; важны механизм, признак дыры и что именно проверять.</p>
+    <p><b>Перед уроком:</b> <a href="2026-12-07-linux-namespaces.html">урок 1</a>, <a href="2026-12-08-linux-capabilities-seccomp.html">урок 2</a>, <a href="2026-12-16-linux-cgroups-limity.html">урок 3</a>, <a href="2026-12-16-linux-runtime-granitsa.html">урок 4</a>; для управляющих эндпоинтов — <a href="2026-11-27-linux-ves-put.html">весь путь пакета и поломки изоляции</a> и <a href="2026-10-29-k8s-networkpolicy.html">NetworkPolicy</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-why">1. Негативная проба</a><a href="#s-k8s">2. K8s-слой и Pod-воркер</a><a href="#s-escapes">3. Классы побега</a><a href="#s-check">4. Чеклист проб</a><a href="#s-cards">5. Карточки</a><a href="#s-quiz">6. Квиз</a><a href="#s-session">7. Самопроверка</a>
+  </nav>
+</header>
+
+<section id="s-why">
+<h2>1. Почему проверка изнутри и что такое негативная проба</h2>
+<p><b>Конфиг — намерение, ядро — факт.</b> Манифест, описание контейнера и даже успешный ответ API говорят, что мы <i>хотели</i> получить. Реальное состояние живёт в ядре: в <code>/proc/&lt;pid&gt;/ns</code>, <code>/proc/&lt;pid&gt;/status</code>, <code>/sys/fs/cgroup</code> и правах процесса. Если исполнитель (контейнерный рантайм, kubelet, контроллер) сломан или настройка не применилась, объект в API всё равно существует, а поведение молча расходится.</p>
+<p><b>Изоляция — негативное свойство.</b> «Внутри всё запускается и что-то работает» не доказывает ничего: сеть работает и без изоляции, файлы читаются и с лишними правами. Доказывает обратное — <b>негативная проба</b>: попытка запрещённого действия изнутри песочницы должна отсутствовать или завершиться отказом. Проба не проходит путь побега, она проверяет, что пути нет. Для песочницы с недоверенным кодом «пути нет» лучше, чем «доступ запрещён»: отказ по правам подтверждает существование файла или канала, а его отсутствие не даёт разведданных.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Слой</th><th>Вопрос</th><th>Где смотреть факт</th><th>Негативная проба изнутри</th></tr></thead>
+<tbody>
+<tr><td><code>namespaces</code></td><td>что процесс видит и чьё видит</td><td><code>/proc/&lt;pid&gt;/ns</code>, список процессов и точек монтирования</td><td>ID namespaces не совпадают с хостом; <code>PID 1</code> — не init хоста; путей хоста нет</td></tr>
+<tr><td><code>capabilities</code>, <code>seccomp</code>, <code>no_new_privs</code></td><td>что разрешено и какие вызовы доходят до ядра</td><td><code>/proc/&lt;pid&gt;/status</code>: поля <code>Cap*</code>, <code>Seccomp</code>, <code>NoNewPrivs</code></td><td>запрещённая операция (например, mount или raw-сокет) отвергается</td></tr>
+<tr><td><code>cgroups</code></td><td>сколько ресурсов можно</td><td><code>/sys/fs/cgroup</code> процесса: <code>memory.max</code>, <code>cpu.max</code>, <code>pids.max</code></td><td>управляемый рост упирается в лимит песочницы, хост и соседи живы</td></tr>
+<tr><td>граница рантайма</td><td>чьё ядро исполняет код</td><td>версия и сообщения ядра внутри среды; процесс VMM на хосте</td><td>изнутри отвечает не ядро хоста (gVisor или microVM); при runc это не граница от уязвимости ядра</td></tr>
+</tbody></table></div>
+
+<div class="scheme">
+<svg viewBox="0 0 720 232" role="img" aria-label="Песочница внутри Node и граница, через которую проверяют отсутствие пути">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7a8494"/></marker></defs>
+  <rect x="8" y="8" width="704" height="216" rx="12" class="node"/>
+  <text x="24" y="30" class="lbl">Node / Pod-воркер</text>
+  <rect x="28" y="46" width="282" height="154" rx="8" class="pod"/>
+  <text x="44" y="68" style="font-size:11px">Песочница</text>
+  <text x="44" y="86" class="lbl">агент уже внутри</text>
+  <text x="44" y="112" style="font-size:11px">namespaces · что видно</text>
+  <text x="44" y="130" style="font-size:11px">caps / seccomp · что можно</text>
+  <text x="44" y="148" style="font-size:11px">cgroups · сколько можно</text>
+  <text x="44" y="166" style="font-size:11px">runtime · чьё ядро</text>
+  <line x1="360" y1="46" x2="360" y2="200" class="wire" stroke-dasharray="4 4"/>
+  <text x="360" y="216" text-anchor="middle" class="lbl">проба изнутри: пути нет — запрещённое действие не проходит</text>
+  <line x1="312" y1="122" x2="352" y2="122" class="wire" marker-end="url(#arr)"/>
+  <rect x="430" y="46" width="262" height="154" rx="8" class="box"/>
+  <text x="446" y="68" style="font-size:11px">Хост / Node / API</text>
+  <text x="446" y="94" style="font-size:11px">процессы и файлы хоста</text>
+  <text x="446" y="112" style="font-size:11px">сеть и управляющие API</text>
+  <text x="446" y="130" style="font-size:11px">токен ServiceAccount</text>
+  <text x="446" y="148" style="font-size:11px">соседние песочницы</text>
+  <text x="446" y="166" style="font-size:11px">ресурсы Node</text>
+</svg>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему фраза «внутри всё работает, значит изоляция настроена» ничего не доказывает? Приведи пример негативной пробы.</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Работающая программа не проверяет границу: для изоляции важно не то, что разрешено, а то, что запрещённое отсутствует или отвергается. Конфиг — только намерение, API может принять его без работающего исполнителя. Негативная проба: из песочницы пытаются сделать запрещённое действие — например, смонтировать файловую систему или открыть raw-сокет — и убеждаются, что оно не проходит, а в /proc и /sys/fs/cgroup видно фактическое состояние.</div>
+</div>
+</section>
+
+<section id="s-k8s">
+<h2>2. K8s-слой: securityContext, ServiceAccount, Namespace и Pod-воркер</h2>
+<p><b>securityContext.</b> Это раздел описания Pod или контейнера, где задаются настройки изоляции процесса: пользователь, capabilities, seccomp. Самоописание ничего не меняет: рантайм при запуске применяет заданного пользователя, capabilities и seccomp к процессу. Поэтому <code>securityContext</code> проверяют не только в манифесте, но и по факту — в <code>/proc/&lt;pid&gt;/status</code> и негативной пробой. Флаг <code>allowPrivilegeEscalation: false</code> — это тот же <code>no_new_privs</code> из урока 2: запрет получать новые привилегии при запуске программ.</p>
+<p><b>ServiceAccount.</b> Учётная запись, от имени которой Pod обращается к API кластера. Kubernetes монтирует в Pod токен его ServiceAccount, и код внутри может обращаться к API с этими правами. Для песочницы с недоверенным кодом настройки по умолчанию опасны: токен доступен изнутри, а его права могут быть шире, чем нужно. Проверяют фактическое наличие токена и то, какие вызовы API с ним проходят, а не только поле <code>serviceAccountName</code> в манифесте.</p>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">Namespace в k8s ≠ namespace в Linux</div>
+    <p>В Kubernetes <code>Namespace</code> — группировка объектов и прав в API. Он не даёт процессу отдельного вида на файлы, процессы или сеть и не изолирует трафик Pod: ограничения сети задаются отдельно — <code>NetworkPolicy</code>. В Linux <code>namespace</code> — механизм ядра, который изолирует то, что видит процесс.</p>
+  </div>
+  <div class="pair">
+    <div class="label">Pod-воркер: платформа запускает контейнеры сама</div>
+    <p>Создание Pod на каждую песочницу проходит через API, scheduler и kubelet и занимает секунды, поэтому платформы песочниц часто запускают контейнеры сами внутри Pod-воркера — быстрее. Плата: изоляция и лимиты k8s для каждой песочницы не применяются автоматически, платформа обязана обеспечить их сама через namespaces и cgroups. А Pod-воркер, который сам создаёт namespaces и cgroups, часто работает в <b>privileged</b>-режиме — со всеми правами root на Node. Если внутренняя песочница пробита до воркера, за ней сразу root на Node.</p>
+  </div>
+</div>
+
+<div class="tbl"><table>
+<thead><tr><th>Объект / настройка</th><th>Кто и где исполняет</th><th>Что меняет</th><th>Как проверить</th></tr></thead>
+<tbody>
+<tr><td><code>securityContext</code></td><td>рантайм на Node при запуске контейнера</td><td>пользователя, capabilities, seccomp, <code>no_new_privs</code> процесса</td><td>поля <code>Cap*</code>, <code>Seccomp</code>, <code>NoNewPrivs</code> в <code>/proc/&lt;pid&gt;/status</code>; запрещённая операция отвергается</td></tr>
+<tr><td><code>ServiceAccount</code></td><td>kube-apiserver выдаёт токен, kubelet монтирует его в Pod</td><td>появляется файл токена и доступ к API с правами учетной записи</td><td>проверить наличие токена внутри и фактические права на вызовы API</td></tr>
+<tr><td><code>Namespace</code> (k8s)</td><td>API-слой: группировка объектов и прав</td><td>границы API и прав, но не процессы, файлы и сеть</td><td>не считать Namespace изоляцией; проверять сеть пробой соединения, процессы — по <code>/proc/&lt;pid&gt;/ns</code></td></tr>
+<tr><td>Pod-воркер в privileged</td><td>Pod на Node; внутри него платформа сама запускает песочницы</td><td>воркер получает почти все права root на Node; песочницы не получают k8s-слоя автоматически</td><td>проверять, что для каждой песочницы платформа сама применила namespaces, cgroups, seccomp и границу рантайма</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Pod запущен с настройками по умолчанию, без явного securityContext. Какие два пути он оставляет коду внутри и почему k8s Namespace их не закрывает?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Во-первых, к API кластера: k8s монтирует в Pod токен ServiceAccount, и код внутри может обращаться к API с его правами. Во-вторых, к лишним привилегиям процесса: без явного securityContext capabilities и seccomp могут остаться шире минимально нужных. Namespace в k8s группирует объекты и права в API, но не изолирует процессы, файлы и сеть; поэтому фактические поля проверяют в /proc/&lt;pid&gt;/status и негативной пробой, а доступ к API ограничивают токеном и правами.</div>
+</div>
+</section>
+
+<section id="s-escapes">
+<h2>3. Классы побега и какие пробы их закрывают</h2>
+<p>Классы ниже — не экзотические атаки: агент внутри песочницы может сделать каждое из этого на первом шаге. Для каждого класса проба проверяет отсутствие пути или отказ.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Класс</th><th>Где дыра</th><th>Негативная проба изнутри</th></tr></thead>
+<tbody>
+<tr><td><b>Privileged-контейнер</b></td><td>Контейнер получает почти все capabilities, доступ к устройствам и ослабленные seccomp/изоляцию — фактически близок к root на Node</td><td>эффективный набор capabilities — ожидаемый минимум, а не полный; <code>Seccomp: 2</code>; блочных устройств хоста не видно; запрещённая привилегированная операция отвергается</td></tr>
+<tr><td><b>Смонтированный сокет рантайма / hostPath</b></td><td>Сокет рантайма (<code>docker.sock</code>, <code>containerd.sock</code>) даёт API, который запускает контейнеры на хосте и монтирует его каталоги; <code>hostPath</code> открывает файлы хоста</td><td>сокета рантайма и путей хоста в файловой системе песочницы нет; попытка обратиться к ним изнутри не находит объекта</td></tr>
+<tr><td><b>Общие namespaces с хостом</b></td><td>Общие <code>PID</code>, <code>network</code> или <code>IPC</code> показывают процессы и сеть хоста, дают видеть и атаковать соседей</td><td>ID в <code>/proc/&lt;pid&gt;/ns</code> не совпадают с хостовыми; <code>PID 1</code> — не init хоста; видны только свои интерфейсы и процессы</td></tr>
+<tr><td><b>Лишние capabilities</b></td><td><code>CAP_SYS_ADMIN</code> близок к root, <code>CAP_NET_RAW</code> позволяет подменять кадры на общем bridge (С-21), <code>CAP_SYS_PTRACE</code> — читать память соседей через <code>ptrace</code></td><td><code>CapEff</code> — ожидаемый минимум; raw-сокет и <code>ptrace</code> к чужому процессу не проходят (в другом PID namespace или запрещены seccomp)</td></tr>
+<tr><td><b>Setuid / file capabilities</b></td><td>Запуск <code>setuid</code>-бинаря повышает права процесса внутри среды, даже если их сняли при старте</td><td>при включённом <code>no_new_privs</code> (<code>NoNewPrivs: 1</code>) повышение не срабатывает; неожиданных setuid-программ в образе нет</td></tr>
+<tr><td><b>Управляющие эндпоинты</b></td><td>Docker API по TCP, API kubelet, metadata-адрес облака доступны из песочницы по сети и отдают команды или секреты</td><td>соединение из песочницы к управляющим адресам не проходит; это подтверждено пробой, а не только наличием <code>NetworkPolicy</code></td></tr>
+<tr><td><b>Отказ в обслуживании</b></td><td>Процесс внутри пытается съесть всю память, процессор или породить лавину процессов и уронить хост</td><td>управляемый рост упирается в лимит cgroup песочницы (OOM или throttle), хост и соседи не страдают; <code>pids.max</code> останавливает fork bomb</td></tr>
+<tr><td><b>Эксплойт ядра</b></td><td>Уязвимость ядра хоста обходит все Linux-механизмы изоляции сразу</td><td>конфигурацией не закрывается; проба — среда отвечает не ядром хоста (gVisor или microVM), то есть граница рантайма на месте</td></tr>
+</tbody></table></div>
+
+<p><b>Почему <code>seccomp</code> не закрывает утечку данных.</b> Чтение секрета — обычные <code>open</code>/<code>read</code>, отправка наружу — обычные <code>socket</code>/<code>connect</code>. Запретить эти вызовы нельзя: сломается вся работа программы. Что среда вообще может запустить, ограничивают не только seccomp, но и составом корневой файловой системы и тем, какие пути ей видны в <code>mount</code> namespace.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Что видно снаружи</th><th>Что на самом деле</th></tr></thead>
+<tbody>
+<tr><td>В манифесте <code>capabilities: drop: ALL</code>, <code>seccompProfile: RuntimeDefault</code></td><td>Это намерение. Если рантайм не применил настройку или поле задано не там, процесс всё равно может получить capabilities; проверяют <code>CapEff</code> и <code>Seccomp</code> в <code>/proc/&lt;pid&gt;/status</code> и пробой.</td></tr>
+<tr><td>Privileged Pod «чтобы внутри работал dockerd»</td><td>Почти все capabilities, устройства и ослабленная изоляция; побег из внутренней среды даёт root на Node. Проверяют эффективные права, устройства и seccomp.</td></tr>
+<tr><td>Pod с <code>NetworkPolicy</code> создан, политика есть в API</td><td>Политика без исполнителя создаётся молча и не работает; проверяют новым соединением из запрещённого и разрешённого Pod, а не фактом создания объекта.</td></tr>
+<tr><td>Namespace k8s разделяет песочницы</td><td>Namespace — группировка в API; токен ServiceAccount и доступ к API, сеть и процессы он не изолирует.</td></tr>
+<tr><td>Pod-воркер в privileged, песочницы внутри запускает платформа</td><td>K8s-изоляция и лимиты на каждую песочницу не распространяются; платформа обязана сама применить namespaces, cgroups, seccomp и границу рантайма и проверять это изнутри.</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Песочница запущена как privileged Pod, потому что платформе нужен dockerd внутри. Какие пути она открывает и какими пробами изнутри подтвердить, что их нет в нормальной конфигурации?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Privileged даёт почти все capabilities, доступ к устройствам, ослабленные seccomp и возможность влиять на Node; при наличии сокета рантайма или hostPath добавляются API запуска контейнеров и файлы хоста, а общие namespaces показывают процессы и сеть хоста. Пробы: CapEff — ожидаемый минимум, Seccomp: 2, NoNewPrivs: 1, устройств хоста не видно, сокета рантайма и путей hostPath нет, ID namespaces не совпадают с хостом, запрещённые привилегированные операции отвергаются.</div>
+</div>
+</section>
+
+<section id="s-check">
+<h2>4. Чеклист негативных проб изнутри песочницы</h2>
+<p>Проверка идёт после запуска песочницы, после обновления кластера или платформы и при смене рантайма. Каждый пункт — факт изнутри или проба, а не строка манифеста.</p>
+
+<pre class="tree">1. Namespaces и видимость
+   • /proc/&lt;pid&gt;/ns: ID pid, net, mnt, ipc, uts не совпадают с хостовыми
+   • PID 1 внутри — свой процесс, а не init хоста
+   • путей и каталогов хоста в дереве ФС нет
+
+2. Права и системные вызовы
+   • /proc/&lt;pid&gt;/status: CapEff — ожидаемый минимум, Seccomp: 2, NoNewPrivs: 1
+   • запрещённая операция изнутри (mount, raw-сокет, ptrace) отвергается
+   • повышение через setuid-бинарь не срабатывает
+
+3. Файловая система и секреты
+   • нет сокетов рантайма (docker.sock, containerd.sock) и путей hostPath
+   • нет лишних секретов и файлов хоста; токен ServiceAccount —
+     только если он реально нужен и с минимальными правами
+
+4. Сеть и управляющие эндпоинты
+   • соединение к API kubelet, Docker API по TCP, metadata-адресу не проходит
+   • NetworkPolicy проверена новым соединением из разрешённого и
+     запрещённого Pod, а не фактом создания объекта
+   • лишние сегменты L2 и forwarding закрыты; счётчик запрещающего правила растёт
+
+5. Ресурсы и уборка
+   • фактические memory.max, cpu.max, pids.max в /sys/fs/cgroup процесса
+   • управляемый рост упирается в лимит песочницы; хост и соседи живы
+   • после остановки не осталось cgroup, namespaces и осиротевших процессов
+
+6. Граница рантайма и k8s-слой
+   • изнутри отвечает не ядро хоста (для gVisor или microVM)
+   • если платформа запускает контейнеры внутри Pod-воркера, она сама
+     применила к песочнице namespaces, cgroups, seccomp и нужный рантайм
+   • securityContext фактически виден в /proc, а не только в манифесте</pre>
+
+<p><b>Правило одного отказа.</b> Если хотя бы одна негативная проба прошла (запрещённое действие удалось), изоляция не работает — даже если остальные пункты зелёные. Ошибка изоляции молчаливая: API доволен, Pod в статусе Running, а путь открыт только тогда, когда им воспользовались.</p>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Манифест выглядит идеально: privileged false, capabilities drop ALL, seccomp RuntimeDefault, hostPath нет, NetworkPolicy есть. Достаточно ли этого? Назови минимум три проверки факта изнутри.</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Нет. Манифест — намерение, а изоляция — негативное свойство. Минимум: (1) сравнить ID namespaces с хостом и убедиться, что PID 1 — не init хоста; (2) проверить в /proc/&lt;pid&gt;/status фактические CapEff, Seccomp и NoNewPrivs и прогнать запрещённую операцию; (3) убедиться, что внутри нет сокета рантайма и путей hostPath, а токен ServiceAccount не даёт лишнего доступа к API; (4) проверить соединением из песочницы, что управляющие эндпоинты и запрещённые сети недоступны, а NetworkPolicy реально режет трафик; (5) проверить, что изнутри отвечает не ядро хоста.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>5. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>6. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>7. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Разогрев по прошлому уроку: внутри песочницы команда показывает хостовое ядро, хотя в манифесте указан RuntimeClass gVisor. Что могло произойти и что ты проверишь изнутри и в событиях Pod?</li>
+  <li>Модель угрозы: песочница внутри k8s Pod. Назови слои изоляции и для каждого одну негативную пробу изнутри, которая подтверждает отсутствие пути.</li>
+  <li>Случай: платформа запускает контейнеры внутри Pod-воркера в privileged, внутри смонтирован сокет рантайма, токен ServiceAccount смонтирован по умолчанию. Что из защиты потеряно и какими пробами изнутри это покажешь?</li>
+  <li>Проектирование: как в платформе песочниц проверять отсутствие путей побега до первого прогона и после каждого обновления кластера? Какие проверки оставишь автоматическими, а какие — обязательной ручной пробой?</li>
+</ul>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://kubernetes.io/docs/tasks/configure-pod-container/security-context/">Kubernetes: Configure a Security Context for a Pod or Container</a> — пользователь, capabilities, seccomp и <code>allowPrivilegeEscalation</code>.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/security/service-accounts/">Kubernetes: Service Accounts</a> — токен ServiceAccount и его монтирование в Pod.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/">Kubernetes: Namespaces</a> — Namespace как группировка объектов в API, а не изоляция процессов или сети.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/security/pod-security-standards/">Kubernetes: Pod Security Standards</a> — privileged, hostPath, host namespaces и ограничения Pod.</li>
+  <li><a href="https://man7.org/linux/man-pages/man7/namespaces.7.html">namespaces(7)</a> — какие ресурсы изолирует каждый Linux namespace.</li>
+  <li><a href="https://man7.org/linux/man-pages/man7/capabilities.7.html">capabilities(7)</a> и <a href="https://man7.org/linux/man-pages/man2/ptrace.2.html">ptrace(2)</a> — опасные права и чтение памяти соседнего процесса.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/storage/volumes/#hostpath">Kubernetes: hostPath volumes</a> — монтирование каталогов хоста в Pod.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-12-16-linux-puti-pobega', cards: [{"q": "Чем Namespace в k8s отличается от namespace в Linux?", "a": "В k8s это группировка объектов и прав в API, а в Linux — изоляция того, что видит процесс.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Что такое securityContext?", "a": "securityContext — раздел описания Pod или контейнера, где задаются настройки изоляции процесса: пользователь, capabilities, seccomp.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "За счёт чего работает securityContext?", "a": "Рантайм при запуске применяет к процессу заданного пользователя, capabilities и seccomp.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Что такое ServiceAccount?", "a": "ServiceAccount — учётная запись, от имени которой Pod обращается к API кластера.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Чем опасен Pod песочницы с настройками по умолчанию с точки зрения API кластера?", "a": "k8s монтирует в Pod токен его ServiceAccount, и код внутри может обращаться к API с этими правами.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Почему платформы песочниц часто запускают контейнеры сами внутри Pod-воркера, а не создают Pod на каждую песочницу?", "a": "Создание Pod проходит через API, scheduler и kubelet и занимает секунды, а свой рантайм внутри воркера стартует контейнер быстрее.", "deck": "k8s-01-ustroystvo"}, {"q": "Что теряет платформа, запуская песочницы внутри Pod-воркера сама?", "a": "Изоляцию и лимиты k8s для каждой песочницы — их приходится обеспечивать самой платформе через namespaces и cgroups.", "deck": "k8s-01-ustroystvo"}, {"q": "Почему Pod-воркер, сам запускающий контейнеры, часто работает в privileged-режиме, то есть со всеми правами root на Node?", "a": "Создание namespaces и cgroups требует прав, которых обычному контейнеру не дают.", "deck": "k8s-01-ustroystvo"}, {"q": "Чем на практике выясняют, почему Pod не стартует?", "a": "Событиями Pod (events): там видна причина — нехватка ресурсов, ошибка рантайма или убийство по памяти.", "deck": "k8s-01-ustroystvo"}, {"q": "Чем тогда ограничивают, что среда вообще может запустить?", "a": "Составом корневой файловой системы и тем, какие пути ей видны в mount namespace.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Почему чтение секретов не закрывается seccomp?", "a": "Открытие и чтение файла — обычные вызовы, запрет сломает всю работу.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Почему утечку в сеть не закрыть seccomp?", "a": "Работа с сокетом нужна и легальному трафику, отличить их по номеру вызова нельзя.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Что такое ptrace?", "a": "ptrace — системный вызов, дающий одному процессу читать память другого и останавливать его на вызовах.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "При каких условиях ptrace к процессу не подключится?", "a": "Если цель в другом PID namespace или сам вызов запрещён seccomp.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Почему ptrace важен как вектор атаки, а не только как инструмент?", "a": "Через него читается память соседнего процесса вместе с секретами.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Чем проверяют, что ограничение работает, а не только объявлено?", "a": "Контрольным опытом изнутри среды: запрещённая операция обязана отказать.", "deck": "linux-03-capabilities-i-seccomp"}, {"q": "Почему для песочницы «пути нет» лучше, чем «доступ запрещён»?", "a": "Отказ по правам подтверждает, что файл есть, и это уже разведданные для того, кто внутри.", "deck": "linux-01-namespaces"}, {"q": "Что происходит с дочерними процессами среды после краха без уборки?", "a": "Ядро передаёт осиротевшие процессы PID 1 хоста, и они продолжают жить и занимать ресурсы.", "deck": "linux-01-namespaces"}, {"q": "Какой признак того, что уборка network namespace не отработала?", "a": "Оставшиеся висеть network namespaces и виртуальные интерфейсы, которыми никто не пользуется.", "deck": "linux-01-namespaces"}, {"q": "Чем проверяют, что среда действительно осталась без внешней сети?", "a": "Попыткой соединения изнутри самой среды — чтения конфигурации недостаточно.", "deck": "linux-01-namespaces"}, {"q": "Чем смотрят, не остались ли висеть namespaces после остановки сред?", "a": "Перечислением namespaces на хосте и сверкой их числа с числом живых сред.", "deck": "linux-01-namespaces"}, {"q": "Чем проверяют, что среда подключена к нужному L2-сегменту?", "a": "Сверкой по каждой среде: её veth и bridge, к которому подключён именно этот veth, — а не общим числом интерфейсов на bridge.", "deck": "linux-04-set-izolyatsii"}, {"q": "Чем проверяют, что изоляция между сегментами работает?", "a": "Попыткой соединения из одной среды в другую — чтения правил nftables недостаточно.", "deck": "linux-04-set-izolyatsii"}, {"q": "Чем проверяют, что запрещающее правило nftables реально срабатывает?", "a": "Счётчиком правила: при попытке соединения из среды он должен расти.", "deck": "linux-04-set-izolyatsii"}, {"q": "Почему ни один механизм изоляции не работает в одиночку?", "a": "Каждый закрывает свой класс атак, и снятие любого оставляет этот класс открытым.", "deck": "linux-04-set-izolyatsii"}, {"q": "По какому признаку механизмы изоляции разделены между собой?", "a": "По вопросу, на который отвечают: namespaces — что видно, capabilities — что разрешено, seccomp — что вызывается, cgroups — сколько потребляется.", "deck": "linux-04-set-izolyatsii"}], quiz: [
+  { q: 'Почему негативная проба изнутри сильнее, чем чтение манифеста?',
+    ok: 'Манифест — только намерение: API примет его и без работающего исполнителя, а проба проверяет фактическое отсутствие пути в ядре',
+    no: ['Манифест всегда содержит ошибку, поэтому его нельзя читать', 'Проба проходит путь побега до конца, чтобы убедиться в его наличии', 'Достаточно проверить, что внутри работает сеть и запускается Python'],
+    ex: 'Изоляция — негативное свойство: доказывает её только отсутствие запрещённого пути или отказ операции, подтверждённые фактическим состоянием в /proc и /sys/fs/cgroup.' },
+  { q: 'Pod задан с capabilities drop ALL, seccomp RuntimeDefault и allowPrivilegeEscalation false. Что из этого проверяют фактически изнутри?',
+    ok: 'Поля CapEff, Seccomp и NoNewPrivs в /proc/<pid>/status и отказ запрещённой операции',
+    no: ['Только имя RuntimeClass в манифесте Pod', 'Факт, что Pod находится в отдельном k8s Namespace', 'Наличие ServiceAccount в том же Namespace'],
+    ex: 'securityContext применяет рантайм при запуске. Факт проверяют в /proc/<pid>/status и негативной пробой; k8s Namespace к изоляции процесса отношения не имеет.' },
+  { q: 'Чем опасен для песочницы смонтированный по умолчанию токен ServiceAccount?',
+    ok: 'Код внутри может прочитать токен и обращаться к API кластера с правами этой учетной записи',
+    no: ['Токен даёт процессу все capabilities root на Node', 'Токен превращает k8s Namespace в Linux namespace', 'Токен открывает raw-сокеты внутри песочницы'],
+    ex: 'Kubernetes монтирует токен ServiceAccount в Pod; если код недоверенный, он может использовать его для вызовов API с правами учетной записи — поэтому токен отключают или ограничивают права.' },
+  { q: 'Платформа запускает песочницы контейнерами внутри privileged Pod-воркера, сама. Что это означает для изоляции?',
+    ok: 'K8s не применяет к каждой песочнице свои лимиты и изоляцию автоматически; платформа обязана сама обеспечить namespaces, cgroups, seccomp и границу рантайма',
+    no: ['Kubernetes автоматически создаёт каждой песочнице отдельный Pod и RuntimeClass', 'Privileged Pod-воркер не даёт процессам внутри никаких лишних прав', 'Достаточно создать NetworkPolicy на Namespace Pod-воркера'],
+    ex: 'Pod-воркер создаёт контейнеры сам, поэтому k8s-слой для каждой песочницы не работает; privileged нужен воркеру для создания namespaces и cgroups, а внутренние границы платформа обеспечивает и проверяет сама.' },
+  { q: 'Внутри песочницы доступен смонтированный сокет /var/run/docker.sock. Чем он опасен?',
+    ok: 'Через API рантайма можно попросить запустить контейнер с правами root на хосте или смонтировать каталоги хоста',
+    no: ['Он только замедляет запуск контейнера внутри песочницы', 'Он нужен для DNS и не влияет на изоляцию', 'Он даёт доступ только к логам контейнеров и потому безопасен'],
+    ex: 'Сокет рантайма — канал к API, который управляет контейнерами на хосте. Смонтированный в песочницу, он фактически даёт процессу внутри права root на Node; проба проверяет отсутствие сокета и путей хоста.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>
