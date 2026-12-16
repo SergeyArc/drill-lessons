@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="ru">
+<title>VXLAN и overlay-путь пакета</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">Сеть в Linux · урок 6 (дополнение)</div>
+  <h1>VXLAN и overlay-путь пакета</h1>
+  <div class="meta">Как пакет одного Pod доходит до Pod на другом Node через обычную IP-сеть: кто заворачивает кадр, во что и почему это нужно, когда хватает host-gw · ~12 минут</div>
+  <div class="scope">
+    <p><b>Зачем урок.</b> В k8s-сети мы разобрали путь пакета на Flannel <code>host-gw</code>, а <code>overlay network</code> назвали идеей. Но K3s по умолчанию использует Flannel в режиме VXLAN, и без пути через туннель связь между Node остаётся чёрным ящиком. Здесь — что именно заворачивается, кто это делает и чем VXLAN отличается от host-gw.</p>
+    <p><b>Границы примера.</b> Два Linux Node в IP-сети, Flannel VXLAN на стандартном Linux-стеке: на каждом Node есть VXLAN-интерфейс (VTEP) и bridge для Pod. Подробности заполнения FDB, proxy ARP и конкретные адреса VTEP зависят от версии Flannel и CNI — помечаем по месту; тюнинг VNI и настройка туннелей вручную — за границей урока.</p>
+    <p><b>Перед уроком:</b> <a href="2026-11-04-linux-veth-bridge.html">урок 1 (veth и bridge)</a>, <a href="2026-11-04-linux-route.html">урок 2 (таблица маршрутов)</a> и <a href="2026-10-29-k8s-put-paketa.html">Путь пакета в k8s</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-why">1. Зачем туннель</a><a href="#s-path">2. Путь в VXLAN</a><a href="#s-compare">3. VXLAN, host-gw и bridge</a><a href="#s-fail">4. Поломки</a><a href="#s-cards">5. Карточки</a><a href="#s-quiz">6. Квиз</a><a href="#s-session">7. Самопроверка</a>
+  </nav>
+</header>
+
+<section id="s-why">
+<h2>1. Зачем туннель: L2-кадр поверх L3-сети</h2>
+<p><b>Проблема.</b> У Pod на Node 1 адрес <code>10.1.1.2</code> (подсеть Node 1 — <code>10.1.1.0/24</code>), у Pod на Node 2 — <code>10.2.2.3</code> (подсеть Node 2 — <code>10.2.2.0/24</code>). Сеть Pod должна быть связной, даже если сами Node стоят в разных сегментах L3 и не видят MAC-адреса друг друга напрямую.</p>
+<p><b>host-gw</b> требует, чтобы Node были в одном L2-сегменте: следующим шагом маршрута служит реальный адрес соседнего Node, и кадр до него должен доставляться по MAC напрямую. Если между Node есть IP-маршрутизаторы (разные стойки, разные сети), host-gw не подходит.</p>
+<p><b>Идея VXLAN.</b> <code>VXLAN</code> заворачивает <b>целый Ethernet-кадр</b> (внутри которого едет IP-пакет Pod) в <b>UDP-пакет</b> между адресами Node. Внешний IP-пакет видит только обычная IP-сеть между Node: он маршрутизируется как любой UDP-трафик и не требует общей L2-сети. На конце пути второй Node распаковывает кадр и отдаёт его дальше к Pod.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Элемент</th><th>Что это и где</th><th>Что делает с пакетом</th><th>Как проверить</th></tr></thead>
+<tbody>
+<tr><td><b>VTEP</b> (VXLAN-интерфейс, у Flannel обычно <code>flannel.1</code>)</td><td>Интерфейс в ядре на каждом Node; у него свой IP</td><td>Заворачивает кадр Pod в UDP-пакет при отправке и распаковывает входящие VXLAN-пакеты</td><td>VXLAN-интерфейс есть на каждом Node; между Pod на разных Node ходят UDP-пакеты</td></tr>
+<tr><td><b>bridge</b> Node</td><td>Локальный коммутатор L2, к которому подключены <code>veth</code> Pod</td><td>Пересылает кадры по MAC между Pod и отдаёт кадры в IP-стек Node / VTEP</td><td>к какому bridge подключён veth Pod</td></tr>
+<tr><td><b>Агент CNI</b> (у Flannel — <code>flanneld</code>)</td><td>Программа на Node</td><td>Выдаёт Node подсеть Pod и настраивает маршруты и таблицу соответствия «куда в туннеле» (MAC/VTEP → адрес Node)</td><td>маршрут к подсети Pod соседнего Node указывает на VXLAN-интерфейс</td></tr>
+<tr><td><b>IP-сеть между Node (underlay)</b></td><td>Обычная сеть L3</td><td>Маршрутизирует внешние UDP-пакеты между VTEP по адресам Node</td><td>Node достижимы по своим IP; UDP-пакеты доходят в обе стороны</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему host-gw не работает, когда Node стоят в разных L3-сегментах, и что именно VXLAN делает, чтобы связность Pod заработала?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>host-gw передаёт пакет Pod напрямую через реальный адрес соседнего Node, поэтому Node должны быть в одной L2-сети и напрямую видеть MAC друг друга. VXLAN заворачивает Ethernet-кадр с пакетом Pod в UDP-пакет между адресами Node; обычная IP-сеть маршрутизирует этот внешний пакет через L3, а Node-получатель распаковывает кадр и отдаёт его Pod.</div>
+</div>
+</section>
+
+<section id="s-path">
+<h2>2. Путь пакета через VXLAN по шагам</h2>
+<p>Pod 1 (<code>10.1.1.2</code>) на Node 1 отправляет пакет Pod 2 (<code>10.2.2.3</code>) на Node 2. Адреса Node в underlay: <code>192.168.1.1</code> и <code>192.168.1.2</code>; VTEP на каждом Node имеет свой внутренний адрес.</p>
+
+<ol class="walk">
+  <li><span>Pod 1 видит, что <code>10.2.2.3</code> не из его подсети <code>10.1.1.0/24</code>, и шлёт пакет на шлюз <code>10.1.1.1</code>: кадр адресован MAC шлюза.<span class="who">кто решает: ядро внутри Pod по маршруту по умолчанию</span></span></li>
+  <li><span>Кадр проходит <code>veth</code> → <code>bridge</code> на Node 1. Так как MAC получателя — сам bridge, кадр попадает в IP-стек Node 1.<span class="who">кто решает: bridge по MAC; дальше ядро Node 1</span></span></li>
+  <li><span>Ядро Node 1 смотрит таблицу маршрутов: подсеть <code>10.2.2.0/24</code> уходит в VXLAN-интерфейс (VTEP). Нужный VTEP и MAC получателя известны из настроек агента CNI.<span class="who">кто решает: таблица маршрутов Node 1; маршрут установил flanneld</span></span></li>
+  <li><span>Драйвер VXLAN заворачивает кадр в UDP-пакет: снаружи обычные IP-адреса Node 1 → Node 2, внутри — исходный Ethernet-кадр с адресами Pod.<span class="who">кто меняет: драйвер VXLAN в ядре Node 1</span></span></li>
+  <li><span>IP-сеть между Node доставляет внешний UDP-пакет по адресу Node 2 как обычный трафик L3. Внутренние адреса Pod для маршрутизаторов underlay не видны.<span class="who">кто решает: обычная IP-маршрутизация underlay</span></span></li>
+  <li><span>VTEP на Node 2 распаковывает VXLAN-пакет, достаёт внутренний кадр и передаёт его в bridge / ядро Node 2; мост по MAC отдаёт кадр в <code>veth</code> Pod 2.<span class="who">кто распаковывает: VTEP Node 2; мост решает по MAC</span></span></li>
+  <li><span>Ответ идёт тем же путём в обратную сторону: Pod 2 → шлюз Node 2 → VTEP Node 2 → UDP Node 2 → Node 1 → VTEP Node 1 → bridge → Pod 1.<span class="who">кто решает: те же шаги на обоих Node</span></span></li>
+</ol>
+
+<pre class="tree">Внешний пакет между Node (underlay):
+  [ IP Node1 → IP Node2 | UDP 4789 | VXLAN | внутренний Ethernet-кадр ]
+                                                    └─ [ IP Pod1 → IP Pod2 | данные ]
+
+Внутренний кадр — тот, что должен был бы ехать по общему L2;
+VXLAN делает вид, что этот L2 есть поверх обычной L3-сети.</pre>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">Что видит underlay</div>
+    <p>Только адреса Node и UDP-пакет. IP-сеть между Node не знает про подсети Pod и не должна быть одним L2-сегментом — достаточно обычной IP-связности.</p>
+  </div>
+  <div class="pair">
+    <div class="label">Кто меняет кадр</div>
+    <p>Кадр не меняется по содержимому: его упаковывают целиком. Добавляются внешние заголовки IP/UDP/VXLAN, поэтому у VXLAN есть цена — около 50 байт накладных расходов и меньший полезный MTU внутри.</p>
+  </div>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Проведи путь пакета от Pod 1 на Node 1 до Pod 2 на Node 2 в Flannel VXLAN: кто заворачивает кадр, кто его маршрутизирует и кто распаковывает?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Pod 1 шлёт кадр на шлюз, кадр через veth попадает в bridge и IP-стек Node 1. Таблица маршрутов Node 1 отправляет пакет в VXLAN-интерфейс; драйвер VXLAN заворачивает кадр в UDP-пакет с адресами Node 1 → Node 2. Underlay-сеть маршрутизирует внешний IP-пакет, VTEP Node 2 распаковывает его, и bridge отдаёт внутренний кадр в veth Pod 2.</div>
+</div>
+</section>
+
+<section id="s-compare">
+<h2>3. VXLAN, host-gw и bridge: что с чем путают</h2>
+
+<div class="tbl"><table>
+<thead><tr><th>Что</th><th>bridge</th><th>host-gw</th><th>VXLAN</th></tr></thead>
+<tbody>
+<tr><td><b>Уровень</b></td><td>внутри одного Node, L2-коммутатор</td><td>между Node, маршруты L3</td><td>между Node, туннель L2-кадра в UDP</td></tr>
+<tr><td><b>Как едет пакет</b></td><td>кадр от veth к veth по MAC</td><td>с адресами Pod напрямую через соседний Node</td><td>кадр Pod завёрнут во внешний UDP-пакет Node → Node</td></tr>
+<tr><td><b>Что нужно от сети</b></td><td>—</td><td>Node в одном L2-сегменте</td><td>обычная IP-связность Node (L3)</td></tr>
+<tr><td><b>Цена</b></td><td>нет</td><td>нет обёртки, меньше overhead</td><td>+~50 байт заголовков, меньше MTU, чуть сложнее отладка</td></tr>
+<tr><td><b>Когда выбирают</b></td><td>всегда для подключения Pod к Node</td><td>Node в одном сегменте, важна скорость</td><td>Node в разных L3-сетях или нужен классический overlay</td></tr>
+</tbody></table></div>
+
+<div class="key">
+  <p><b>Отказ от bridge ≠ отказ от overlay.</b> <code>bridge</code> решает, как Pod подключены внутри одного Node. <code>overlay</code> (VXLAN) решает, как пакет идёт между Node. Поэтому можно убрать bridge, оставив overlay, или убрать туннель, оставив bridge — это два разных уровня.</p>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Команда говорит: «Мы отказались от bridge, значит overlay не нужен». В чём ошибка и что ещё поменяется, если перейти с host-gw на VXLAN?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>bridge и overlay — разные уровни: bridge коммутирует Pod внутри Node, overlay прокладывает кадры между Node. Отказ от bridge не убирает необходимость туннеля между Node. При переходе с host-gw на VXLAN появляются внешние заголовки UDP/VXLAN, снижается полезный MTU и исчезает требование общей L2-сети между Node.</div>
+</div>
+</section>
+
+<section id="s-fail">
+<h2>4. Молчаливые поломки VXLAN</h2>
+<div class="tbl"><table>
+<thead><tr><th>Что видно</th><th>Что на самом деле проверить</th></tr></thead>
+<tbody>
+<tr><td>Pod на одном Node общаются, а между Node — нет</td><td>Underlay не пропускает UDP между Node (или VTEP-адреса недостижимы); проверить IP-связность Node и прохождение внешних UDP-пакетов в обе стороны.</td></tr>
+<tr><td>Маленькие пакеты проходят, большие передачи зависают или рвутся</td><td>MTU: внешние заголовки VXLAN уменьшают полезный размер кадра; если Pod MTU не согласован с underlay, большие пакеты отбрасываются. Проверять размером пакета и MTU интерфейсов.</td></tr>
+<tr><td>Настроили host-gw, а Node в разных L3-сегментах</td><td>Маршрут требует соседства L2, которого нет; для таких Node нужен VXLAN/overlay или маршрутизируемая подложка.</td></tr>
+<tr><td>Добавили или пересоздали Pod, связь с ним не появилась</td><td>Агент CNI не обновил маршрут или таблицу соответствия MAC/VTEP → Node; старые записи ведут в никуда. Проверять фактическую таблицу и перезапуск агента, а не только манифест.</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Pod на одном Node пингуют друг друга, а между Node пакеты пропадают — и только большие передачи зависают, когда маленькие проходят. Какие две разные причины проверить?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Первая — underlay: не проходят внешние UDP-пакеты между VTEP или нет IP-связности Node. Вторая — MTU: заголовки VXLAN уменьшают полезный размер кадра, поэтому маленькие пакеты проходят, а большие отбрасываются. Проверяют и связность UDP между Node, и MTU туннеля/интерфейсов Pod.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>5. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>6. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>7. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Проведи путь пакета: Pod 1 на Node 1 → Pod 2 на Node 2 в VXLAN. На каждом шаге назови, кто действует — Pod, bridge, ядро Node, драйвер VXLAN, underlay — и что происходит с адресами.</li>
+  <li>Случай: Node в разных L3-сетях, выбрали Flannel host-gw — что сломается и почему; что изменится при переходе на VXLAN?</li>
+  <li>Ловушка: чем отказ от bridge отличается от отказа от overlay и почему нельзя сделать вывод «bridge не нужен, значит туннель тоже»?</li>
+  <li>Связь с k8s: почему в уроке «Путь пакета в k8s» маршрут и DNAT разобраны без туннеля, а K3s по умолчанию всё равно использует VXLAN? Что добавляется к пути?</li>
+</ul>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://datatracker.ietf.org/doc/html/rfc7348">RFC 7348: Virtual eXtensible Local Area Network (VXLAN)</a> — инкапсуляция Ethernet-кадра в UDP и роль VTEP.</li>
+  <li><a href="https://github.com/flannel-io/flannel/blob/master/Documentation/backends.md">Flannel: Backends</a> — режимы VXLAN и host-gw, требования к сети.</li>
+  <li><a href="https://docs.kernel.org/networking/vxlan.html">Linux Kernel Docs: VXLAN</a> — VXLAN-устройства в Linux и их настройка.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/cluster-administration/networking/">Kubernetes: Cluster Networking</a> — требования к сети Pod и CNI.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-12-17-linux-vxlan-overlay', cards: [{"q": "Что такое overlay network?", "a": "Виртуальная сеть Pod поверх сети между Node: пакет Pod заворачивается в пакет Node, чаще всего в формате VXLAN.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Что такое режим host-gw во Flannel?", "a": "Режим без overlay: Node получает маршруты к подсетям Pod других Node через их реальные адреса, и пакет идёт с адресами Pod без заворачивания.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Когда host-gw не подходит?", "a": "Когда Node не в одном сегменте сети: следующий шаг маршрута должен быть доступен напрямую.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Чем отказ от bridge отличается от отказа от overlay network?", "a": "bridge решает, как Pod подключены внутри Node, а overlay — как пакет идёт между Node, поэтому одно можно убрать без другого.", "deck": "k8s-03-set-i-bezopasnost"}, {"q": "Что такое VXLAN?", "a": "VXLAN — протокол туннеля, который заворачивает Ethernet-кадр в UDP-пакет, чтобы передать его между узлами через IP-сеть.", "deck": "linux-04-set-izolyatsii"}, {"q": "Что такое VTEP?", "a": "VTEP — интерфейс на Node, который заворачивает кадр Pod в VXLAN и распаковывает кадры, пришедшие с других Node.", "deck": "linux-04-set-izolyatsii"}, {"q": "Чем путь через VXLAN отличается от host-gw?", "a": "VXLAN заворачивает кадр в UDP-пакет и проходит через L3-сеть, а host-gw передаёт пакет с адресами Pod напрямую по общей L2-сети.", "deck": "linux-04-set-izolyatsii"}], quiz: [
+  { q: 'Что именно заворачивает VXLAN при передаче пакета между Pod на разных Node?',
+    ok: 'Ethernet-кадр целиком упаковывается в UDP-пакет между внешними IP-адресами Node',
+    no: ['Только IP-пакет Pod без Ethernet-кадра и без внешнего IP', 'Команды управления гипервизором в отдельный TCP-поток', 'Правило iptables DNAT для адреса Service'],
+    ex: 'VXLAN делает туннель L2 поверх L3: внутренний Ethernet-кадр с пакетом Pod едет внутри внешнего UDP/IP-пакета между VTEP на Node.' },
+  { q: 'Почему host-gw не подходит для Node в разных L3-сегментах?',
+    ok: 'Он передаёт пакет напрямую через реальный адрес соседнего Node и требует общей L2-сети',
+    no: ['Он требует KVM на каждом Node', 'Он заворачивает кадр в UDP и не проходит через NAT', 'Он работает только на одном Node и не умеет маршруты между машинами'],
+    ex: 'host-gw использует соседний Node как следующий L2-шаг; если между Node есть маршрутизаторы L3, нужен туннель вроде VXLAN.' },
+  { q: 'Кто распаковывает VXLAN-пакет на Node получателя?',
+    ok: 'VTEP — VXLAN-интерфейс в ядре Node; затем кадр отдаётся в bridge и к Pod',
+    no: ['Pod-отправитель сам распаковывает ответ через loopback', 'kube-proxy на Node получателя', 'CoreDNS на Node получателя'],
+    ex: 'VTEP на каждом Node заворачивает кадр при отправке и распаковывает входящие VXLAN-пакеты; bridge уже передаёт внутренний кадр по MAC к нужному veth.' },
+  { q: 'Pod на одном Node пингуют друг друга, а между Node маленькие пакеты проходят, большие зависают. Наиболее вероятная причина?',
+    ok: 'MTU: внешние заголовки VXLAN уменьшают полезный размер кадра, и большие пакеты не проходят',
+    no: ['Сломался DNS кластера', 'На Node отключён conntrack', 'Pod находятся в одном k8s Namespace'],
+    ex: 'VXLAN добавляет внешние заголовки, поэтому внутренний полезный MTU меньше. Маленькие пакеты проходят, большие требуют согласования MTU.' },
+  { q: 'Чем отказ от bridge отличается от отказа от overlay network?',
+    ok: 'bridge решает, как Pod подключены внутри Node, а overlay — как кадр идёт между Node; одно можно убрать без другого',
+    no: ['Это синонимы: без bridge overlay автоматически отключается', 'bridge работает только с VXLAN, поэтому отказ от bridge ломает туннель', 'overlay нужен только внутри Node, а bridge — только между Node'],
+    ex: 'bridge — локальный коммутатор L2, overlay (VXLAN) — транспорт между Node. Это разные уровни, и их отказ не связан.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>

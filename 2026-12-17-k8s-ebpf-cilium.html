@@ -1,0 +1,429 @@
+<!doctype html>
+<html lang="ru">
+<title>eBPF и Cilium: NetworkPolicy без iptables</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">k8s · сеть · урок 3 (дополнение)</div>
+  <h1>eBPF и Cilium: NetworkPolicy без iptables</h1>
+  <div class="meta">Программа в ядре на событии, верификатор и eBPF map: как Cilium проверяет NetworkPolicy поиском по map вместо цепочек правил · ~12 минут</div>
+  <div class="scope">
+    <p><b>Зачем урок.</b> В уроке «NetworkPolicy в k8s» мы разобрали исполнение через iptables и <code>ipset</code> (K3s, kube-router, Calico в iptables-режиме). Для Cilium там стоит только слово «eBPF». Чтобы понимать, чем этот исполнитель отличается и где у него молчаливые поломки, нужен сам механизм: что такое программа eBPF, кто её проверяет, где она живёт и как хранит состояние.</p>
+    <p><b>Границы примера.</b> Linux-ядро с поддержкой eBPF и Cilium в роли CNI на k8s Node. Разбираем механизм: программа на событии, верификатор, map, проверка пакета по идентификатору. Синтаксис eBPF-программ, Cilium L7-политики, Hubble, детали установки и тюнинг карт — за границей урока.</p>
+    <p><b>Перед уроком:</b> <a href="2026-11-12-linux-netfilter.html">netfilter: цепочки и путь пакета</a>, <a href="2026-10-29-k8s-networkpolicy.html">NetworkPolicy в k8s</a>; для контекста — <a href="2026-11-04-linux-veth-bridge.html">veth и bridge</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-ebpf">1. eBPF: программа в ядре</a><a href="#s-cilium">2. Как Cilium проверяет политику</a><a href="#s-fail">3. Поломки и проверка</a><a href="#s-cards">4. Карточки</a><a href="#s-quiz">5. Квиз</a><a href="#s-session">6. Самопроверка</a>
+  </nav>
+</header>
+
+<section id="s-ebpf">
+<h2>1. eBPF: программа в ядре на событии</h2>
+<p><b>Смысл.</b> <code>eBPF</code> — механизм ядра Linux: небольшая программа загружается <b>внутрь ядра</b> и запускается на определённых событиях — например, когда на интерфейс приходит пакет или процесс делает системный вызов. Это не утилита и не подсистема вроде netfilter: это способ исполнить свою логику в ядре в ответ на событие.</p>
+<p><b>Верификатор.</b> Перед запуском программу проверяет верификатор ядра: он убеждается, что программа завершится и не обратится к чужой памяти. Поэтому загрузка eBPF безопаснее модуля ядра, который исполняется без такой проверки. Программа не запускается как обычный процесс пользовательского пространства — она живёт в ядре и привязана к точке события.</p>
+<p><b>eBPF map.</b> Состояние программы хранится в <code>eBPF map</code> — хранилище «ключ-значение» в памяти ядра. Через map программа ищет данные (например, разрешён ли пакет от такого-то отправителя) и обновляет счётчики; программы снаружи, в том числе агент на Node, читают и пишут эту map.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Элемент</th><th>Где живёт</th><th>Что делает</th><th>Как заметить в работе</th></tr></thead>
+<tbody>
+<tr><td><b>eBPF-программа</b></td><td>В ядре Node; привязана к событию (например, приходу пакета на <code>veth</code>)</td><td>Запускается на событии и выносит решение по пакету: пропустить или отбросить</td><td>Проверяется поведением: соединение из запрещённого Pod не проходит</td></tr>
+<tr><td><b>Верификатор</b></td><td>Ядро при загрузке программы</td><td>Проверяет завершаемость и безопасность доступа к памяти; без проверки программу не загрузят</td><td>Ошибка загрузки программы видна агенту и в логах; в API k8s её нет</td></tr>
+<tr><td><b>eBPF map</b></td><td>Память ядра</td><td>Хранит ключи и значения: идентификаторы, разрешения, счётчики</td><td>Обновляется агентом; решение по пакету меняется после изменения политики</td></tr>
+<tr><td><b>Агент Cilium</b> (<code>cilium-agent</code>)</td><td>Процесс на каждом Node</td><td>Следит через API за Pod и NetworkPolicy, загружает программы и обновляет map</td><td>Упал агент на Node — на этой Node политики перестают обновляться; проверяют соединением</td></tr>
+</tbody></table></div>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">eBPF ≠ модуль ядра</div>
+    <p>Модуль ядра исполняется в ядре без проверки верификатором и может уронить или скомпрометировать хост. Программа eBPF перед запуском проходит верификатор: она обязана завершиться и работать только со своей памятью.</p>
+  </div>
+  <div class="pair">
+    <div class="label">eBPF ≠ iptables</div>
+    <p><code>iptables</code> и <code>nftables</code> записывают декларативные правила в netfilter, и ядро проходит цепочку сверху вниз. Программа eBPF — это код на событии: она сама смотрит в map и сразу возвращает решение. Поэтому в Cilium нет длинной цепочки правил на каждый пакет.</p>
+  </div>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Чем eBPF-программа отличается от модуля ядра и от правила iptables? Где она хранит состояние и кто отвечает за её безопасность при загрузке?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>В отличие от модуля ядра, eBPF-программа перед загрузкой проходит верификатор: он проверяет, что она завершится и не обратится к чужой памяти. В отличие от правила iptables, это код, который запускается на событии в ядре и сам выносит решение по пакету. Состояние она хранит в eBPF map — хранилище ключ-значение в памяти ядра.</div>
+</div>
+</section>
+
+<section id="s-cilium">
+<h2>2. Как Cilium исполняет NetworkPolicy без iptables</h2>
+<p><b>Кто и где.</b> Cilium — CNI и слой сетевой безопасности на eBPF. На каждом Node работает <code>cilium-agent</code>: он следит через API за Pod, метками и NetworkPolicy и превращает их в данные для eBPF-программ. Программы привязываются к <code>veth</code> Pod со стороны Node: на входе и выходе пакета из песочницы.</p>
+<p><b>Что происходит с пакетом.</b> Программа на veth при приходе пакета сопоставляет пакет с <b>идентификатором отправителя</b> (identity, который Cilium вывел из меток Pod) и проверяет разрешение поиском в <code>eBPF map</code>. Если в map нет разрешающей записи для этой пары и порта — пакет отбрасывается. Цепочка правил iptables по пути не проходится.</p>
+
+<pre class="tree">Пакет из песочницы (Node, veth Pod):
+  [ eBPF-программа на veth ]
+        │  кто отправитель? → identity из меток
+        │  разрешено ли этому identity к этому получателю/порту?
+        ▼
+  eBPF map (ключ → вердикт)  ── обновляет cilium-agent по NetworkPolicy
+        │
+        ├─ есть разрешение  → пропустить
+        └─ нет              → отбросить</pre>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">Сравнение с iptables-исполнителем</div>
+    <p>У kube-router, Calico в iptables-режиме и контроллера K3s контроллер переводит метки в IP, кладёт их в <code>ipset</code> и пишет правила iptables; ядро проходит цепочки по порядку. У Cilium пакет сразу проверяется программой по map — это другой способ принять то же решение «пропустить или отбросить».</p>
+  </div>
+  <div class="pair">
+    <div class="label">Service и наблюдаемость — ландшафт</div>
+    <p>Cilium также умеет заменять kube-proxy: перевод адреса Service в адрес Pod делает программа eBPF через map, а не цепочки DNAT iptables. Ещё он даёт наблюдаемость потоков (Hubble) и политики L7 — это возможности вокруг той же eBPF-машины, вглубь их не разбираем.</p>
+  </div>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему Cilium исполняет NetworkPolicy без iptables и чем проверка пакета по eBPF map отличается от прохода цепочки правил? Что из этого следует для обновления политики?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>cilium-agent следит за NetworkPolicy и метками Pod и обновляет eBPF map, а eBPF-программа на veth при приходе пакета получает identity отправителя и ищет в map разрешение. Цепочка iptables не проходится: решение принимает результат поиска в map. При изменении политики агент меняет записи в map, а не перестраивает длинную цепочку правил.</div>
+</div>
+</section>
+
+<section id="s-fail">
+<h2>3. Молчаливые поломки и как проверить</h2>
+<div class="tbl"><table>
+<thead><tr><th>Что видно в API</th><th>Что на самом деле</th></tr></thead>
+<tbody>
+<tr><td><code>NetworkPolicy</code> создана, ошибок нет</td><td>Без работающего Cilium (или другого исполнителя с поддержкой политик) правила не применяются. Проверяют новым соединением из запрещённого и разрешённого Pod, а не наличием объекта.</td></tr>
+<tr><td>Cilium установлен в кластере</td><td>Если агент на конкретной Node упал или не загрузил программу, на этой Node политика может не обновляться или не работать. Проверяют пробой с Pod на этой Node и на соседней.</td></tr>
+<tr><td>Политика изменена, Pod пересоздан</td><td>Агент должен обновить map; если он не работает или запаздывает, старое разрешение может ещё действовать. Проверяют соединением после изменения, а не по логу «объект обновлён».</td></tr>
+<tr><td>В кластере Flannel вместе с Cilium или вместо него</td><td>Flannel даёт связность, но сам NetworkPolicy не исполняет; исполняет Cilium, если он включён как CNI/исполнитель политик. Не полагаться на имя установленного чарта — проверять поведение.</td></tr>
+<tr><td>Пакет к Service проходит, хотя к IP Pod запрещён</td><td>Порядок NAT и проверки политики зависит от реализации; проверяют отдельной пробой и по IP Pod, и через Service, при необходимости с <code>ipBlock</code>.</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Ты создал NetworkPolicy, в кластере установлен Cilium, но соединение из запрещённой песочницы к базе всё равно проходит. Где искать причину и какой проверкой её подтвердить?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Проверить фактическое поведение: открыть новое соединение к тому же порту из запрещённого и разрешённого Pod — на той же и на другой Node. Если запрещённое проходит, искать: работает ли cilium-agent и загружены ли eBPF-программы на этой Node, обновилась ли map после политики/пересоздания Pod, тот ли селектор выбирает Pod, не смотрит ли трафик через другой путь (Service/другой CNI). API-объект и статус установки сами по себе ничего не доказывают.</div>
+</div>
+</section>
+
+<section id="s-cards">
+<h2>4. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>5. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>6. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Проведи цепочку без схемы: NetworkPolicy разрешает ingress к базе только от API. Что делает cilium-agent, что происходит на <code>veth</code> при пакете из запрещённого Pod и почему цепочки iptables не участвуют?</li>
+  <li>Различение: чем eBPF-программа отличается от правила iptables и от модуля ядра; зачем верификатор и где здесь eBPF map?</li>
+  <li>Случай: политика создана, Cilium установлен, но соединение из запрещённого Pod к базе проходит на одной из Node. Какие причины возможны и какой пробой ты это проверишь?</li>
+  <li>Связь: почему один и тот же результат «пакет отброшен» в K3s-контроллере и в Cilium достигается разными механизмами и что меняется при обновлении политики?</li>
+</ul>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://docs.kernel.org/bpf/">Linux Kernel Docs: BPF</a> — программы BPF в ядре, верификатор и карты (maps).</li>
+  <li><a href="https://ebpf.io/what-is-ebpf/">eBPF.io: What is eBPF?</a> — обзор механизма: загрузка программ в ядро, события, безопасность.</li>
+  <li><a href="https://docs.cilium.io/en/stable/architecture/">Cilium Documentation: Architecture</a> — cilium-agent, eBPF datapath и maps.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/">Kubernetes: Network Policies</a> — что изолирует и почему без поддерживающего плагина не действует.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-12-17-k8s-ebpf-cilium', cards: [{"q": "Что такое eBPF?", "a": "eBPF — механизм ядра Linux: проверенная ядром программа загружается внутрь и запускается на событиях ядра, например на приходе пакета на интерфейс.", "deck": "linux-04-set-izolyatsii"}, {"q": "Чем загрузка программы eBPF безопаснее модуля ядра?", "a": "Перед запуском верификатор ядра проверяет, что программа завершится и не обратится к чужой памяти, а модуль ядра исполняется без такой проверки.", "deck": "linux-04-set-izolyatsii"}, {"q": "Что такое eBPF map?", "a": "eBPF map — хранилище «ключ-значение» в памяти ядра, через которое программа eBPF хранит состояние и обменивается данными с программами вне ядра.", "deck": "linux-04-set-izolyatsii"}, {"q": "За счёт чего Cilium исполняет NetworkPolicy без iptables?", "a": "Программа eBPF на veth Pod со стороны Node сопоставляет пакет с идентификатором отправителя и проверяет разрешение поиском в eBPF map, а не проходом цепочки правил по порядку.", "deck": "k8s-03-set-i-bezopasnost"}], quiz: [
+  { q: 'Что такое eBPF?',
+    ok: 'Механизм ядра Linux: проверенная программа загружается в ядро и запускается на событиях',
+    no: ['Утилита командной строки для просмотра правил iptables', 'Отдельное ядро в пространстве пользователя вместо ядра хоста', 'Формат конфигурации NetworkPolicy в YAML'],
+    ex: 'eBPF — не утилита и не подсистема, а способ загрузить программу в ядро и исполнять её на событиях: приходе пакета, системном вызове и т.п.' },
+  { q: 'Чем загрузка программы eBPF безопаснее модуля ядра?',
+    ok: 'Перед запуском верификатор ядра проверяет, что программа завершится и не обратится к чужой памяти',
+    no: ['Программа исполняется в пространстве пользователя, а не в ядре', 'Верификатор сам правит программу и делает её безопасной', 'eBPF-программы не имеют доступа к памяти ядра вообще'],
+    ex: 'Модуль ядра исполняется без такой проверки, а eBPF-программа должна пройти верификатор до загрузки.' },
+  { q: 'Зачем eBPF-программе eBPF map?',
+    ok: 'Это хранилище ключ-значение в памяти ядра: программа хранит состояние и обменивается данными с программами снаружи',
+    no: ['Это файл конфигурации YAML в файловой системе хоста', 'Это таблица маршрутов Linux', 'Это сетевой интерфейс для туннелирования VXLAN'],
+    ex: 'Через eBPF map программа находит разрешения и обновляет счётчики, а cilium-agent со стороны Node читает и обновляет эту map.' },
+  { q: 'Как Cilium проверяет пакет из Pod в соответствии с NetworkPolicy?',
+    ok: 'Программа eBPF на veth сопоставляет пакет с идентификатором отправителя и ищет разрешение в eBPF map',
+    no: ['Контроллер переводит метки в IP и пишет ipset с цепочкой правил iptables', 'Cilium перехватывает пакет в пространстве пользователя через прокси-процесс', 'kube-proxy проверяет пакет по правилам DNAT'],
+    ex: 'В Cilium решение принимает eBPF-программа на veth по map, которую обновляет cilium-agent; цепочка iptables по пакету не проходится.' },
+  { q: 'NetworkPolicy создана, Cilium установлен в кластере, но на одной из Node соединение из запрещённого Pod к базе проходит. Что вероятнее и что проверить?',
+    ok: 'На этой Node не работают/не обновились eBPF-программы или map; проверить соединением из запрещённого и разрешённого Pod на этой Node',
+    no: ['Ошибка в DNS: запись Service не обновилась', 'Слишком низкий CPU limit у Pod базы', 'В k8s Namespace не создан объект LimitRange'],
+    ex: 'API-объект не доказывает, что исполнитель на конкретной Node применил политику. Проверяют агента и загрузку программ на Node и делают пробу новым соединением.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>

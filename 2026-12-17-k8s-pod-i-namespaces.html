@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="ru">
+<title>Pod и общие namespaces</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="robots" content="noindex, nofollow">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>/* Layout: одна колонка урока ~44rem; схемы и таблицы скроллятся внутри своих контейнеров */
+:root {
+  --bg: #f6f7f9; --surface: #ffffff; --sunk: #edf0f5;
+  --fg: #1b2230; --muted: #5b6474; --line: #d8dde6;
+  --accent: #1f3864; --accent-soft: #e3e9f4;
+  --dnat: #a8571a; --dnat-soft: #f8ebdf;
+  --ok: #2d6a4f; --ok-soft: #e5f2ea; --no: #9b2226; --no-soft: #f8e7e7;
+  --f-body: "IBM Plex Sans", "Segoe UI", Roboto, Arial, sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #12161d; --surface: #19202a; --sunk: #202834;
+  --fg: #e3e7ee; --muted: #98a1b0; --line: #2c3542;
+  --accent: #91afe3; --accent-soft: #223149;
+  --dnat: #f0a35e; --dnat-soft: #3a2a1c;
+  --ok: #74c69d; --ok-soft: #1b3127; --no: #f28b82; --no-soft: #3a2020; color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--fg); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 44rem; margin: 0 auto; padding-block: 1.5rem 4rem;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-size: 1.75rem; line-height: 1.25; margin: .25rem 0 0; color: var(--accent); text-wrap: balance; font-weight: 600; }
+h2 { font-size: 1.15rem; margin: 2.75rem 0 .75rem; color: var(--accent); font-weight: 600; text-wrap: balance; }
+h3 { font-size: 1rem; margin: 1.75rem 0 .25rem; font-weight: 600; }
+p { margin: .6rem 0; max-width: 65ch; }
+a { color: var(--accent); }
+.meta { color: var(--muted); font-size: .875rem; margin-top: .35rem; }
+.label { font: 500 .72rem/1.3 var(--f-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.backlink { font-size: .85rem; text-decoration: none; }
+code { font-family: var(--f-mono); font-size: .9em; background: var(--sunk); padding: .05rem .3rem; border-radius: 3px; }
+.plan { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.25rem; }
+.plan a { font-size: .85rem; text-decoration: none; border: 1px solid var(--line); padding: .2rem .65rem; border-radius: 999px; background: var(--surface); }
+.plan a:hover, .plan a:focus-visible { border-color: var(--accent); }
+
+.scope { margin-top: 1.25rem; padding: .75rem 1rem; border: 1px dashed var(--line); border-radius: 8px; font-size: .92rem; }
+.scope p { margin: .15rem 0; }
+
+.tbl { overflow-x: auto; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; min-width: 32rem; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: .8rem; }
+.pairs { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: .75rem; margin: 1.25rem 0; }
+.pair { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .8rem 1rem; min-width: 0; }
+.pair p { margin: .35rem 0 0; font-size: .95rem; }
+.key { border-left: 3px solid var(--accent); padding: .3rem 0 .3rem .9rem; margin: 1.25rem 0; }
+.key p { margin: .2rem 0; }
+.aside { color: var(--muted); font-size: .92rem; }
+
+ol.chain, ol.walk { list-style: none; padding: 0; margin: .9rem 0 0; display: grid; gap: .35rem; counter-reset: s; }
+ol.chain li, ol.walk li { counter-increment: s; display: grid; grid-template-columns: 2rem 1fr; gap: .5rem; align-items: baseline; padding: .45rem .6rem; border-radius: 6px; }
+ol.chain li::before, ol.walk li::before { content: counter(s); font: 500 .8rem var(--f-mono); color: var(--muted); text-align: right; }
+ol li > span { min-width: 0; }
+ol.walk li.hl { background: var(--dnat-soft); }
+ol.walk li.hl b { color: var(--dnat); }
+.who { display: block; font: .8rem var(--f-mono); color: var(--muted); }
+
+.scheme { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .75rem; margin-top: 1rem; }
+.scheme svg { display: block; min-width: 640px; width: 100%; height: auto; }
+.scheme text { font-family: var(--f-mono); font-size: 12px; fill: var(--fg); }
+.scheme .lbl { fill: var(--muted); font-size: 11px; }
+.scheme .node { fill: var(--sunk); stroke: var(--line); }
+.scheme .pod { fill: var(--accent-soft); stroke: var(--accent); }
+.scheme .box { fill: var(--surface); stroke: var(--accent); }
+.scheme .wire { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.scheme .route { fill: var(--surface); stroke: var(--line); stroke-dasharray: 3 3; }
+.scheme .path { stroke: var(--accent); stroke-width: 3; fill: none; stroke-linecap: round; opacity: .85; }
+.scheme .svc-only { display: none; }
+.scheme.svc .svc-only { display: inline; }
+.scheme .dnatbox { fill: var(--dnat-soft); stroke: var(--dnat); }
+.scheme .dnattxt { fill: var(--dnat); font-weight: 500; }
+
+.tabs { display: flex; gap: .4rem; margin-top: 1rem; flex-wrap: wrap; }
+.tabs button { font: 500 .9rem var(--f-body); padding: .4rem .9rem; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.tabs button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:focus-visible, .choices li:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.open-q { background: var(--surface); border: 1px solid var(--accent); border-radius: 8px; padding: .9rem 1.1rem; margin: 1.5rem 0; }
+.open-q .q { font-weight: 600; margin-top: .25rem; }
+.open-q .answer { margin-top: .8rem; padding: .8rem 1rem; background: var(--sunk); border-radius: 6px; }
+
+.deck { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 1.25rem; margin-top: 1rem; }
+.deck-top { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.card-q { font-size: 1.15rem; font-weight: 600; margin: 1rem 0 .4rem; text-wrap: balance; }
+.card-hint { font-size: .85rem; color: var(--muted); }
+.card-a { margin-top: 1rem; padding: .9rem 1rem; background: var(--sunk); border-radius: 6px; }
+.row { display: flex; gap: .5rem; flex-wrap: wrap; margin-top: 1rem; }
+.btn { font: 500 .9rem var(--f-body); padding: .5rem 1rem; border-radius: 6px; border: 1px solid var(--accent); background: transparent; color: var(--accent); cursor: pointer; }
+.btn.primary { background: var(--accent); color: var(--bg); }
+.btn.ok { border-color: var(--ok); color: var(--ok); }
+.btn.no { border-color: var(--no); color: var(--no); }
+.btn.small { font-size: .8rem; padding: .3rem .7rem; }
+.misses { margin-top: 1rem; padding-left: 1.2rem; }
+.misses li { margin: .4rem 0; }
+.misses .a { color: var(--muted); font-size: .92rem; }
+
+.qz { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.15rem; margin: 1rem 0; }
+.qz-text { font-weight: 600; }
+.choices { list-style: none; padding: 0; margin: .8rem 0 0; display: grid; gap: .45rem; }
+.choices li { border: 1px solid var(--line); border-radius: 6px; padding: .55rem .8rem; cursor: pointer; background: var(--bg); }
+.choices li:hover { border-color: var(--accent); }
+.choices.done li { cursor: default; }
+.choices li.correct { border-color: var(--ok); background: var(--ok-soft); }
+.choices li.wrong { border-color: var(--no); background: var(--no-soft); }
+.choices li.dim { opacity: .55; }
+.explain { margin-top: .7rem; font-size: .92rem; color: var(--muted); }
+.score { font-variant-numeric: tabular-nums; color: var(--muted); font-size: .9rem; }
+.foot { margin-top: 3rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; justify-content: space-between; font-size: .85rem; color: var(--muted); }
+.session li { margin: .5rem 0; }
+.sources { font-size: .9rem; }
+@media (prefers-reduced-motion: no-preference) { .btn, .choices li, .tabs button { transition: background .15s, border-color .15s; } }
+
+[hidden] { display: none !important; }
+
+pre.tree { background: var(--surface); border: 1px solid var(--line, #d8dde6); border-radius: 8px; padding: .8rem 1rem; overflow-x: auto; font: 13px/1.6 "IBM Plex Mono", ui-monospace, monospace; margin: .6rem 0 1rem; }
+</style>
+
+
+<div class="wrap">
+<header>
+  <a class="backlink" href="index.html">← Все уроки</a>
+  <div class="label" style="margin-top:1rem">k8s · устройство · урок 1 из 2</div>
+  <h1>Pod и общие namespaces</h1>
+  <div class="meta">Зачем Pod как единица запуска, что у контейнеров одного Pod общего и что раздельное, кто это держит · ~10 минут</div>
+  <div class="scope">
+    <p><b>Зачем урок.</b> До сих пор Pod был готовой единицей в уроках про сеть и рантайм. Но чтобы понимать размещение песочниц и границы изоляции, нужно видеть, что внутри Pod: почему два контейнера делят сеть, но не файловую систему и не процессы, и за счёт чего это держится. Уровень — «уметь пользоваться и понимать устройство», без эксплуатации кластера.</p>
+    <p><b>Границы примера.</b> Обычный k8s Node с <code>containerd</code>; Pod из одного или нескольких контейнеров, без runtime-классов вроде gVisor и microVM (они в уроке 4 серии изоляции). Контроллеры Deployment и Job — в следующем уроке.</p>
+    <p><b>Перед уроком:</b> <a href="2026-12-07-linux-namespaces.html">Namespaces и видимость</a>; полезно — <a href="2026-12-16-linux-runtime-granitsa.html">Граница рантайма</a>.</p>
+  </div>
+  <nav class="plan" aria-label="Разделы">
+    <a href="#s-what">1. Node и Pod</a><a href="#s-shared">2. Что общее и что раздельное</a><a href="#s-check">3. Проверка</a><a href="#s-cards">4. Карточки</a><a href="#s-quiz">5. Квиз</a><a href="#s-session">6. Самопроверка</a>
+  </nav>
+</header>
+
+<section id="s-what">
+<h2>1. Node и Pod: где контейнеры живут и как группируются</h2>
+<p><b>Node</b> — машина кластера, на которой реально запускаются контейнеры. <b>Pod</b> — минимальная единица запуска в k8s: один или несколько контейнеров, которые всегда размещаются на одном Node. Pod — запись в API; kubelet на Node просит <code>containerd</code> запустить его контейнеры.</p>
+<p><b>Зачем несколько контейнеров в одном Pod.</b> Если контейнерам нужна общая сеть и они должны всегда ехать вместе (например, приложение и вспомогательный sidecar), их кладут в один Pod. Они видят друг друга через <code>localhost</code> и один IP, и kubelet не может разнести их по разным Node.</p>
+
+<div class="tbl"><table>
+<thead><tr><th>Элемент</th><th>Что это</th><th>Кто создаёт и держит</th><th>Как проверить</th></tr></thead>
+<tbody>
+<tr><td><b>Node</b></td><td>Машина кластера, где запускаются контейнеры</td><td>Узел кластера; на нём работают <code>kubelet</code>, <code>containerd</code> и агент CNI</td><td>Pod размещён на Node; события и статус Pod показывают Node</td></tr>
+<tr><td><b>Pod</b></td><td>Минимальная единица запуска: один или несколько контейнеров всегда на одном Node</td><td>Объект API; контейнеры запускает <code>kubelet</code> через <code>containerd</code></td><td>Pod в API; <code>localhost</code> между контейнерами и общий IP Pod</td></tr>
+<tr><td><b>pause-контейнер</b></td><td>Служебный контейнер Pod, который держит его <code>network</code> namespace</td><td>Рантайм по описанию Pod</td><td>Общий <code>net</code> namespace у рабочих контейнеров; IP Pod сохраняется при перезапуске контейнера</td></tr>
+<tr><td><b>Контейнер Pod</b></td><td>Процесс с образом; у каждого свой <code>mount</code> и <code>PID</code> namespace</td><td>Рантайм на Node</td><td>Сравнить ссылки в <code>/proc/&lt;pid&gt;/ns</code> у контейнеров</td></tr>
+</tbody></table></div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Почему k8s не может разместить два контейнера одного Pod на разных Node и что это даёт приложению?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Pod — единица размещения: все его контейнеры всегда на одном Node. Поэтому они могут делить один network namespace, видеть друг друга через localhost и иметь один IP; scheduler и kubelet никогда не разнесут их по разным машинам.</div>
+</div>
+</section>
+
+<section id="s-shared">
+<h2>2. Что у контейнеров Pod общее, а что раздельное</h2>
+<p><b>Общее — сеть</b> (а при желании и тома). Контейнеры одного Pod находятся в одном <code>network</code> namespace, который держит pause-контейнер: у них один IP и <code>localhost</code>. Если рабочий контейнер перезапустится, сетевой namespace Pod останется, потому что его держит pause.</p>
+<p><b>Раздельное — файловая система и процессы.</b> У каждого контейнера свой <code>mount</code> namespace: он видит только файлы своего образа и смонтированные в него тома, а не файлы Node. У каждого свой <code>PID</code> namespace: процессы соседнего контейнера ему не видны.</p>
+
+<div class="pairs">
+  <div class="pair">
+    <div class="label">Pod ≠ контейнер</div>
+    <p>Pod — группа контейнеров, всегда едущих вместе на одном Node. Контейнер — один процесс в своём образе. Один Pod может содержать один контейнер или несколько.</p>
+  </div>
+  <div class="pair">
+    <div class="label">Общая сеть ≠ общие файлы</div>
+    <p>Общий <code>network</code> namespace даёт один IP и <code>localhost</code>, но не открывает файлы соседа или Node. Файлы появляются только из образа и смонтированных томов; файлы Node в контейнер не попадают.</p>
+  </div>
+  <div class="pair">
+    <div class="label">Общий Pod ≠ общие процессы</div>
+    <p>В обычном Pod у контейнеров разные <code>PID</code> namespace: контейнер не видит и не может отслеживать процессы соседа. Если нужно видеть процессы друг друга, это включают отдельно (например, общий PID namespace) — по умолчанию нет.</p>
+  </div>
+</div>
+
+<div class="scheme">
+<svg viewBox="0 0 720 228" role="img" aria-label="Pod на Node: два контейнера делят network namespace через pause-контейнер, но имеют раздельные mount и PID namespaces">
+  <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#7a8494"/></marker></defs>
+  <rect x="10" y="10" width="700" height="208" rx="10" class="node"/>
+  <text x="26" y="32" class="lbl">Node · kubelet → containerd</text>
+  <rect x="30" y="48" width="290" height="150" rx="8" class="pod"/>
+  <text x="46" y="70" style="font-size:11px">Pod</text>
+  <rect x="46" y="86" width="110" height="48" rx="6" class="box"/>
+  <text x="101" y="108" text-anchor="middle" style="font-size:11px">контейнер A</text>
+  <text x="101" y="124" text-anchor="middle" class="lbl">свой mnt + PID</text>
+  <rect x="194" y="86" width="110" height="48" rx="6" class="box"/>
+  <text x="249" y="108" text-anchor="middle" style="font-size:11px">контейнер B</text>
+  <text x="249" y="124" text-anchor="middle" class="lbl">свой mnt + PID</text>
+  <rect x="46" y="154" width="258" height="30" rx="6" class="node"/>
+  <text x="175" y="174" text-anchor="middle" style="font-size:11px">pause · общий network namespace · один IP</text>
+  <line x1="101" y1="134" x2="101" y2="154" class="wire"/>
+  <line x1="249" y1="134" x2="249" y2="154" class="wire"/>
+  <rect x="360" y="48" width="320" height="150" rx="8" class="box"/>
+  <text x="376" y="72" style="font-size:11px">Что видит контейнер A</text>
+  <text x="376" y="96" style="font-size:11px">• сеть Pod: localhost и общий IP (B тоже)</text>
+  <text x="376" y="118" style="font-size:11px">• только файлы своего образа и тома</text>
+  <text x="376" y="140" style="font-size:11px">• только свои процессы (PID namespace)</text>
+  <text x="376" y="162" style="font-size:11px">• файлов Node и процессов B не видно</text>
+  <line x1="322" y1="122" x2="356" y2="122" class="wire" marker-end="url(#arr)"/>
+</svg>
+</div>
+
+<div class="open-q">
+  <div class="label">Открытый вопрос — вслух</div>
+  <div class="q">Два контейнера в одном Pod общаются через localhost, но один не видит файлов другого и процессов соседа. Какие namespaces у них общие, а какие раздельные и кто держит общий?</div>
+  <div class="row"><button class="btn small">Ответил вслух — показать эталон</button></div>
+  <div class="answer" hidden>Общий у них network namespace — его держит pause-контейнер, поэтому один IP и localhost. Mount namespace у каждого свой (видны только файлы образа и смонтированные тома, не файлы Node), PID namespace тоже свой (процессы соседнего контейнера не видны).</div>
+</div>
+</section>
+
+<section id="s-check">
+<h2>3. Как проверить на практике</h2>
+<pre class="tree">1. Узнать PID процессов контейнеров Pod на Node (или изнутри через /proc).
+
+2. Сравнить ссылки namespaces в /proc/&lt;pid&gt;/ns/:
+   • net:[...]  у контейнеров A и B одинаковый → общий network namespace (pause)
+   • mnt:[...]  разные → у каждого своя файловая система
+   • pid:[...]  разные → процессы соседа не видны
+
+3. Проверить поведением:
+   • внутри A обратиться к localhost:&lt;порт B&gt; — должен ответить B
+   • из A поискать файлы Node или процессы B — их нет
+   • перезапустить A — IP Pod не меняется (pause держит network namespace)</pre>
+<p><b>Молчаливая ловушка.</b> Если контейнеры «в одном Pod», это не значит, что они делят всё: общая только сеть (и смонтированные обоим тома), а файлы и процессы раздельны. И наоборот: общий Pod не изолирует их от сети друг друга — <code>localhost</code> доступен обоим.</p>
+</section>
+
+<section id="s-cards">
+<h2>4. Карточки</h2>
+<p>Сначала вслух, потом открыть ответ. Прогресс сохраняется в этом браузере.</p>
+<div class="deck" id="deck" aria-live="polite"></div>
+</section>
+
+<section id="s-quiz">
+<h2>5. Квиз на различение</h2>
+<p>Варианты перемешиваются при каждой загрузке.</p>
+<div id="quiz"></div>
+<div class="score" id="score"></div>
+</section>
+
+<section id="s-session" class="session">
+<h2>6. Самопроверка</h2>
+<p>Без подсказок. Отвечай в чате проекта, по одному вопросу — разберём. На сессии будет ещё и новый случай, не из этого списка.</p>
+<ul>
+  <li>Объясни без схемы: что такое Node и Pod, почему контейнеры одного Pod всегда на одном Node и зачем в Pod pause-контейнер.</li>
+  <li>Сравни два контейнера одного Pod: какие namespaces общие, какие раздельные и как это проверить по <code>/proc/&lt;pid&gt;/ns</code> и поведением?</li>
+  <li>Случай: контейнер A перезапустился, а IP Pod и <code>localhost</code> для B не изменились. Почему? Что было бы, если бы pause не было?</li>
+  <li>Связь: как общий network namespace Pod соотносится с NetworkPolicy и изоляцией между песочницами?</li>
+</ul>
+</section>
+
+<section class="sources">
+<h2>Источники</h2>
+<ul>
+  <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/">Kubernetes: Pods</a> — Pod как минимальная единица, общая сеть и тома, контейнеры в Pod.</li>
+  <li><a href="https://kubernetes.io/docs/concepts/workloads/pods/#how-pods-manage-multiple-containers">Kubernetes: How Pods manage multiple containers</a> — общий network namespace и взаимодействие контейнеров через localhost.</li>
+  <li><a href="https://man7.org/linux/man-pages/man7/namespaces.7.html">namespaces(7)</a> — какие ресурсы изолирует каждый Linux namespace.</li>
+</ul>
+</section>
+
+<div class="foot"><a href="index.html">← Все уроки</a><button class="btn small" id="reset">Сбросить прогресс</button></div>
+</div>
+
+<script>
+window.LESSON = { id: '2026-12-17-k8s-pod-i-namespaces', cards: [{"q": "Что такое Node в k8s?", "a": "Node — машина кластера, на которой реально запускаются контейнеры.", "deck": "k8s-01-ustroystvo"}, {"q": "Что такое Pod?", "a": "Pod — минимальная единица запуска в k8s: один или несколько контейнеров, которые всегда размещаются на одном Node.", "deck": "k8s-01-ustroystvo"}, {"q": "Что общего у контейнеров одного Pod?", "a": "Сеть, а при желании и тома; файловые системы и процессы по умолчанию раздельные.", "deck": "k8s-01-ustroystvo"}, {"q": "За счёт чего контейнеры одного Pod делят сеть?", "a": "Они в одном network namespace, который держит pause container — служебный контейнер Pod.", "deck": "k8s-01-ustroystvo"}, {"q": "За счёт чего контейнер Pod не видит файлов Node?", "a": "mount namespace: видны только файлы образа и смонтированные тома.", "deck": "k8s-01-ustroystvo"}, {"q": "За счёт чего контейнер не видит процессов соседних контейнеров?", "a": "У каждого контейнера свой PID namespace.", "deck": "k8s-01-ustroystvo"}], quiz: [
+  { q: 'Что такое Pod в k8s?',
+    ok: 'Минимальная единица запуска: один или несколько контейнеров, которые всегда размещаются на одном Node',
+    no: ['Один контейнер с образом, всегда отдельный от других контейнеров', 'Машина кластера, на которой запускают контейнеры', 'Служебный процесс kubelet на Node'],
+    ex: 'Pod — единица размещения; его контейнеры всегда на одном Node и могут делить сеть. Node — машина кластера, а kubelet — агент на ней.' },
+  { q: 'За счёт чего контейнеры одного Pod делят сеть?',
+    ok: 'Они в одном network namespace, который держит pause-контейнер Pod',
+    no: ['Они всегда запущены в одном процессе', 'У них общий mount namespace с файлами хоста', 'Они подключаются к одному Service напрямую'],
+    ex: 'Сеть Pod создаётся один раз в network namespace pause-контейнера; рабочие контейнеры присоединяются к нему и получают один IP и localhost.' },
+  { q: 'Почему контейнер Pod не видит файлов Node?',
+    ok: 'У него свой mount namespace: видны только файлы образа и смонтированные тома',
+    no: ['Он работает под обычным непривилегированным пользователем', 'Ему запрещено читать каталоги через seccomp', 'Pod всегда запускается в microVM'],
+    ex: 'Изоляцию видимости файловой системы даёт mount namespace; в Pod он свой у каждого контейнера, пока каталоги хоста не смонтированы явно.' },
+  { q: 'Контейнер A и контейнер B в одном Pod. Видит ли A процессы B?',
+    ok: 'Нет: у контейнеров разные PID namespace, если общий PID namespace не включён отдельно',
+    no: ['Да: раз Pod общий, все процессы видны обоим', 'Нет, потому что у них разные network namespace', 'Да, потому что их держит один pause-контейнер'],
+    ex: 'PID namespace у контейнеров по умолчанию раздельный: общий network namespace даёт только сеть, но не видимость процессов.' },
+  { q: 'В Pod два контейнера. Что из ниже общего у них по умолчанию?',
+    ok: 'network namespace: один IP и localhost',
+    no: ['mount namespace с файлами Node', 'PID namespace с процессами друг друга', 'корневая файловая система'],
+    ex: 'Общий у них сеть (network namespace через pause); mount namespace и PID namespace у каждого свои, а файлы Node вообще не видны.' }
+]};
+</script>
+<script>// Общий код уроков. Данные урока — в window.LESSON = { id, cards, quiz }.
+// Прогресс хранится в localStorage этого браузера; без него урок работает с нуля.
+(function () {
+  var L = window.LESSON;
+  if (!L || !L.id) throw new Error('window.LESSON.id не задан');
+  var KEY = 'drill:' + L.id;
+  var state = load();
+  if (state && state.quiz) { delete state.quiz; }  // квиз больше не хранится между загрузками
+  function load() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) { return {}; } }
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function shuffle(a) { for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]; }); }
+
+  // вкладки: кнопка .tabs button[data-panel]; data-scheme — класс для #scheme
+  document.querySelectorAll('.tabs').forEach(function (tabs) {
+    var btns = tabs.querySelectorAll('button[data-panel]');
+    btns.forEach(function (b) {
+      b.addEventListener('click', function () {
+        btns.forEach(function (x) {
+          x.setAttribute('aria-selected', String(x === b));
+          document.getElementById(x.dataset.panel).hidden = x !== b;
+        });
+        var sch = document.getElementById('scheme');
+        if (sch) sch.className = 'scheme' + (b.dataset.scheme ? ' ' + b.dataset.scheme : '');
+      });
+    });
+  });
+
+  // открытые вопросы: эталон под кнопкой, после своей попытки
+  document.querySelectorAll('.open-q').forEach(function (box) {
+    var btn = box.querySelector('button'), ans = box.querySelector('.answer');
+    btn.addEventListener('click', function () {
+      ans.hidden = !ans.hidden;
+      btn.textContent = ans.hidden ? 'Ответил вслух — показать эталон' : 'Скрыть эталон';
+    });
+  });
+
+  // карточки
+  var deck = document.getElementById('deck');
+  function cardsStart(only) {
+    var idx = only || L.cards.map(function (_, i) { return i; });
+    state.cards = { n: L.cards.length, order: shuffle(idx.slice()), pos: 0, missed: [], knew: 0 };
+    save(); cardsShow();
+  }
+  function cardsShow() {
+    var s = state.cards;
+    if (s.pos >= s.order.length) return cardsFinish();
+    var c = L.cards[s.order[s.pos]];
+    deck.innerHTML =
+      '<div class="deck-top"><span>' + (s.pos + 1) + ' из ' + s.order.length + '</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>' +
+      '<div class="card-q">' + esc(c.q) + '</div><div class="card-hint">' + esc(c.deck) + '</div>' +
+      '<div class="row" id="card-row"><button class="btn primary" id="reveal">Ответил вслух — показать</button></div>';
+    document.getElementById('reveal').addEventListener('click', function () {
+      document.getElementById('card-row').outerHTML = '<div class="card-a">' + esc(c.a) + '</div>' +
+        '<div class="row"><button class="btn ok" id="yes">Знал</button><button class="btn no" id="no">Не знал</button></div>';
+      document.getElementById('yes').addEventListener('click', function () { s.knew++; s.pos++; save(); cardsShow(); });
+      document.getElementById('no').addEventListener('click', function () { s.missed.push(s.order[s.pos]); s.pos++; save(); cardsShow(); });
+      document.getElementById('yes').focus();
+    });
+  }
+  function cardsFinish() {
+    var s = state.cards;
+    var h = '<div class="deck-top"><span>Готово: ' + s.order.length + ' карточек</span><span>знал ' + s.knew + ' · не знал ' + s.missed.length + '</span></div>';
+    if (s.missed.length) {
+      h += '<p>Не вспомнилось — назови на сессии:</p><ol class="misses">' +
+        s.missed.map(function (i) { var c = L.cards[i]; return '<li>' + esc(c.q) + '<div class="a">' + esc(c.a) + '</div></li>'; }).join('') + '</ol>' +
+        '<div class="row"><button class="btn primary" id="again-miss">Ещё раз только эти</button><button class="btn" id="again-all">Все заново</button></div>';
+    } else {
+      h += '<p>Все вспомнились. Дальше квиз: он проверяет различение, а не память.</p><div class="row"><button class="btn" id="again-all">Все заново</button></div>';
+    }
+    deck.innerHTML = h;
+    var m = document.getElementById('again-miss');
+    if (m) { var list = s.missed.slice(); m.addEventListener('click', function () { cardsStart(list); }); }
+    document.getElementById('again-all').addEventListener('click', function () { cardsStart(); });
+  }
+  if (deck) {
+    if (state.cards && state.cards.n === L.cards.length) cardsShow(); else cardsStart();
+  }
+
+  // квиз: варианты перемешиваются при каждой загрузке
+  var quiz = document.getElementById('quiz'), score = document.getElementById('score');
+  var qpick = {};  // ответы квиза живут только в этой загрузке страницы, в localStorage не пишутся
+  function quizRender() {
+    if (!quiz) return;
+    qpick = {};  // каждая загрузка и сброс — чистый квиз
+    quiz.innerHTML = '';
+    L.quiz.forEach(function (it, n) {
+      var box = document.createElement('div'); box.className = 'qz';
+      var opts = shuffle([{ t: it.ok, c: true }].concat(it.no.map(function (t) { return { t: t, c: false }; })));
+      box.innerHTML = '<div class="qz-text">' + (n + 1) + '. ' + esc(it.q) + '</div><ul class="choices">' +
+        opts.map(function (o) { return '<li tabindex="0" data-c="' + o.c + '">' + esc(o.t) + '</li>'; }).join('') +
+        '</ul><div class="explain" hidden>' + esc(it.ex) + '</div>';
+      var ul = box.querySelector('ul');
+      function mark(li) {
+        ul.classList.add('done');
+        ul.querySelectorAll('li').forEach(function (x) {
+          if (x.dataset.c === 'true') x.classList.add('correct');
+          else if (x === li) x.classList.add('wrong');
+          else x.classList.add('dim');
+        });
+        box.querySelector('.explain').hidden = false;
+      }
+      function pick(li) {
+        if (ul.classList.contains('done')) return;
+        qpick[n] = li.textContent; mark(li); quizScore();
+      }
+      ul.querySelectorAll('li').forEach(function (li) {
+        li.addEventListener('click', function () { pick(li); });
+        li.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(li); } });
+      });
+      quiz.appendChild(box);
+    });
+    quizScore();
+  }
+  function quizScore() {
+    if (!score) return;
+    var done = 0, right = 0;
+    L.quiz.forEach(function (it, n) { var p = qpick[n]; if (p !== undefined) { done++; if (p === it.ok) right++; } });
+    score.textContent = done ? 'Верно ' + right + ' из ' + done + (done === L.quiz.length ? ' · квиз пройден' : '') : '';
+  }
+  quizRender();
+
+  var reset = document.getElementById('reset');
+  if (reset) reset.addEventListener('click', function () {
+    state = {}; save();
+    if (deck) cardsStart();
+    quizRender();
+  });
+})();
+</script>
+
+</html>
